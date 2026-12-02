@@ -139,7 +139,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {getFirestore,doc,setDoc,deleteDoc,collection,query,where,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyC_QZGyImQdZQ0uCfd_r4pn1URfgTE2SLA",authDomain:"absensi-digital-mpk.firebaseapp.com",projectId:"absensi-digital-mpk",storageBucket:"absensi-digital-mpk.firebasestorage.app",messagingSenderId:"884515196579",appId:"1:884515196579:web:667561a528d071aecb7916"};
 const ADMINS=["vius3204@gmail.com"];
-const SHEET_URL=""; // TEMPEL URL Web App Google Apps Script di antara tanda kutip (lihat Code.gs). Kosong = fitur Spreadsheet nonaktif.
+const SHEET_URL="https://script.google.com/macros/s/AKfycbxhIEk_QOokMXvMdfhV1IEN19h_cHxhjEDJeUbVD_zlbCBnAWwKeFE3CsXWJ2VBepSXaw/exec"; // TEMPEL URL Web App Google Apps Script di antara tanda kutip (lihat Code.gs). Kosong = fitur Spreadsheet nonaktif.
 const fapp=initializeApp(firebaseConfig),auth=getAuth(fapp),fdb=getFirestore(fapp);
 (function(){
 var JAB=[["Ketua MPK","KM"],["Wakil Ketua MPK","WK"],["Sekretaris 1 MPK","S1"],["Sekretaris 2 MPK","S2"],["Bendahara 1 MPK","B1"],["Bendahara 2 MPK","B2"],["Komisi A","A"],["Komisi B","B"],["Komisi C","C"],["Komisi D","D"],["Komisi E","E"]];
