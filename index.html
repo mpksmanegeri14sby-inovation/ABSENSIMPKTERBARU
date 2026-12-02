@@ -139,7 +139,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {getFirestore,doc,setDoc,deleteDoc,collection,query,where,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyC_QZGyImQdZQ0uCfd_r4pn1URfgTE2SLA",authDomain:"absensi-digital-mpk.firebaseapp.com",projectId:"absensi-digital-mpk",storageBucket:"absensi-digital-mpk.firebasestorage.app",messagingSenderId:"884515196579",appId:"1:884515196579:web:667561a528d071aecb7916"};
 const ADMINS=["vius3204@gmail.com"];
-const SHEET_URL="https://script.google.com/macros/s/AKfycbxhIEk_QOokMXvMdfhV1IEN19h_cHxhjEDJeUbVD_zlbCBnAWwKeFE3CsXWJ2VBepSXaw/exec"; // TEMPEL URL Web App Google Apps Script di antara tanda kutip (lihat Code.gs). Kosong = fitur Spreadsheet nonaktif.
+const SHEET_URL="https://script.google.com/macros/s/AKfycbxhIEk_QOokMXvMdfhV1IEN19h_cHxhjEDJeUbVD_zlbCBnAWwKeFE3CsXWJ2VBepSXaw/exec"; // URL Web App Google Apps Script (lihat Code.gs). Kosongkan untuk menonaktifkan fitur Spreadsheet.
 const fapp=initializeApp(firebaseConfig),auth=getAuth(fapp),fdb=getFirestore(fapp);
 (function(){
 var JAB=[["Ketua MPK","KM"],["Wakil Ketua MPK","WK"],["Sekretaris 1 MPK","S1"],["Sekretaris 2 MPK","S2"],["Bendahara 1 MPK","B1"],["Bendahara 2 MPK","B2"],["Komisi A","A"],["Komisi B","B"],["Komisi C","C"],["Komisi D","D"],["Komisi E","E"]];
@@ -286,7 +286,8 @@ function saveCfg(){setDoc(doc(fdb,"config","office"),{start:cfg.start,radius:cfg
 /* ---- integrasi Google Spreadsheet (aktif jika SHEET_URL diisi) ---- */
 function sheetRow(a){var x=a.rec||{},i=x.in||{};return {email:a.email||"",date:a.date,time:i.t?hm(i.t):"",name:a.name,kelas:a.kelas,jabatan:jab(a),scheme:x.scheme,status:statusOf(x)||"",dist:i.dist==null?"":i.dist,lat:typeof i.lat==="number"?i.lat:"",lng:typeof i.lng==="number"?i.lng:"",note:x.note||""}}
 function sheetPost(body){return auth.currentUser.getIdToken().then(function(t){body.idToken=t;return fetch(SHEET_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)})})}
-function pushSheet(a){if(!SHEET_URL||!auth.currentUser)return;try{sheetPost({action:"one",row:sheetRow(a)}).catch(function(){})}catch(e){}}
+function pushSheet(a,n){n=n||0;if(!SHEET_URL||!auth.currentUser)return;
+ try{sheetPost({action:"one",row:sheetRow(a)}).then(function(r){return r.json()}).then(function(j){if(!j||!j.ok)throw 0}).catch(function(){if(n<2)setTimeout(function(){pushSheet(a,n+1)},4000*(n+1))})}catch(e){}}
 function syncSheet(b){if(!SHEET_URL)return;if(!atts.length)return alert("Belum ada data absensi.");
  if(!confirm("Kirim "+atts.length+" catatan absensi ke Spreadsheet? Data yang sudah ada diperbarui, tidak digandakan."))return;
  var t0=b.textContent;b.disabled=true;b.textContent="…";
