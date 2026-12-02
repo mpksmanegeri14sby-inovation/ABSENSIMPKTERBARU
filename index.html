@@ -17,7 +17,7 @@ margin:0;min-height:100vh;color:var(--ink);font:400 16px/1.5 "DM Sans",system-ui
 body[data-ph="dawn"]{--g1:#ffe9cf;--g2:#ff9eb0;--ink:#2e1533;--mu:rgba(46,21,51,.64);--line:rgba(46,21,51,.18);--ac:#d6336c;--o1:#fff6dd;--o2:#ffb26b}
 body[data-ph="eve"]{--g1:#ff8a5c;--g2:#3d2380;--ink:#fff6ee;--mu:rgba(255,246,238,.74);--glass:rgba(30,10,70,.38);--line:rgba(255,246,238,.25);--ac:#ffd166;--sheet:rgba(36,18,80,.96);--o1:#ffe0b8;--o2:#ff5f6d}
 body[data-ph="night"]{--g1:#2b2d31;--g2:#101113;--ink:#f4ecd8;--mu:rgba(244,236,216,.64);--glass:rgba(255,255,255,.05);--line:rgba(212,175,55,.26);--ac:#d4af37;--sheet:rgba(26,27,30,.98);--o1:#f6e7b0;--o2:#b8921f;--ok:#3ecf8e;--bad:#ff6b6b;--wn:#e0a82e}
-body[data-ph="night"] .orb{opacity:.5;box-shadow:0 0 90px 24px rgba(212,175,55,.32)}
+body[data-ph="night"] .orb{width:30vmin;height:30vmin;opacity:.7;background:radial-gradient(circle at 36% 32%,#fff7da,#e6cd78 58%,#b8921f);box-shadow:0 0 60px 12px rgba(212,175,55,.26)}
 body[data-ph="night"] .clock{background:linear-gradient(180deg,#f8eab4 0%,#d4af37 58%,#a9841d 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 body[data-ph="night"] .clock .sec{-webkit-text-fill-color:var(--mu)}
 body[data-ph="night"] .hi,body[data-ph="night"] .tk .d b{color:#e8c963}
@@ -155,11 +155,19 @@ var p2=function(n){return String(n).padStart(2,"0")};
 var dkey=function(d){return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
 var hm=function(t){if(!t)return "–";var d=new Date(t);return p2(d.getHours())+":"+p2(d.getMinutes())};
 function el(tag,cls,txt,par){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;if(par)par.appendChild(e);return e}
+var sun={r:5.1,s:17.7},sunDay="";
+function sunTimes(d){var R=Math.PI/180,lat=-7.2575,lng=112.7521,n=Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(d.getFullYear(),0,0))/864e5),g=2*Math.PI/365*(n-1),
+ eq=229.18*(7.5e-5+.001868*Math.cos(g)-.032077*Math.sin(g)-.014615*Math.cos(2*g)-.040849*Math.sin(2*g)),
+ de=.006918-.399912*Math.cos(g)+.070257*Math.sin(g)-.006758*Math.cos(2*g)+.000907*Math.sin(2*g)-.002697*Math.cos(3*g)+.00148*Math.sin(3*g),
+ c=(Math.cos(90.833*R)-Math.sin(lat*R)*Math.sin(de))/(Math.cos(lat*R)*Math.cos(de));
+ if(c>1||c<-1)return {r:5.1,s:17.7};
+ var ha=Math.acos(c)/R,off=d.getTimezoneOffset(),fx=function(m){return (720-4*m-eq-off)/60},r=fx(lng+ha),t=fx(lng-ha);
+ return r>3&&r<9&&t>15&&t<21?{r:r,s:t}:{r:5.1,s:17.7}}
 function tick(){var d=new Date(),h=d.getHours()+d.getMinutes()/60;$("clock").textContent=p2(d.getHours())+":"+p2(d.getMinutes());$("sec").textContent=p2(d.getSeconds());
  $("date").textContent=d.toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long"});
- var ph=h>=5&&h<9?"dawn":h>=9&&h<15?"day":h>=15&&h<18.5?"eve":"night";if(document.body.dataset.ph!==ph){document.body.dataset.ph=ph;var mt=document.querySelector('meta[name="theme-color"]');if(mt)mt.content={night:"#17181b",eve:"#3d2380",dawn:"#ff9eb0"}[ph]||"#59c3f5"}
- $("hi").textContent=h<11?"Selamat pagi":h<15?"Selamat siang":h<18.5?"Selamat sore":"Selamat malam";
- var t=h<5?h+24:h,f=ph==="night"?(t-18.5)/10.5:(h-5)/13.5;f=Math.max(0,Math.min(1,f));
+ var dk=dkey(d);if(sunDay!==dk){sun=sunTimes(d);sunDay=dk}var sr=sun.r,ss=sun.s,ph=h>=sr-.4&&h<sr+3?"dawn":h>=sr+3&&h<ss-2.5?"day":h>=ss-2.5&&h<ss+.4?"eve":"night";if(document.body.dataset.ph!==ph){document.body.dataset.ph=ph;var mt=document.querySelector('meta[name="theme-color"]');if(mt)mt.content={night:"#17181b",eve:"#3d2380",dawn:"#ff9eb0"}[ph]||"#59c3f5"}
+ $("hi").textContent=h<11?"Selamat pagi":h<15?"Selamat siang":h<ss+.4?"Selamat sore":"Selamat malam";
+ var t=h<sr-.4?h+24:h,f=ph==="night"?(t-(ss+.4))/((sr-.4+24)-(ss+.4)):(h-sr)/(ss-sr);f=Math.max(0,Math.min(1,f));
  var b=document.body.style;b.setProperty("--ox",(8+f*84)+"%");b.setProperty("--oy",(62-Math.sin(f*Math.PI)*46)+"%")}
 setInterval(tick,1000);tick();
 function late(t){var d=new Date(t),s=(cfg.start||"08:00").split(":");return d.getHours()*60+d.getMinutes()>(+s[0])*60+(+s[1])}
