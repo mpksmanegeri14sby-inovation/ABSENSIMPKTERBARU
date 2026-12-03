@@ -107,6 +107,10 @@ textarea{width:100%;min-height:92px;padding:12px;border:1px solid var(--line);bo
   <input id="rnm" placeholder="Nama lengkap" maxlength="40" autocomplete="name">
   <div id="uhint" class="mu" style="margin:-2px 0 8px;min-height:20px"></div>
   <input id="rkl" placeholder="Kelas (mis. XI-3)" maxlength="10"><select id="rkm"><option value="">Jabatan</option></select>
+  <input id="rph" type="tel" inputmode="tel" placeholder="No. WhatsApp (wajib, mis. 0812xxxxxxx)" maxlength="16" autocomplete="tel">
+  <div class="mu" style="margin:0 0 6px">Cara masuk:</div>
+  <div class="chips" id="rmode"><div class="chip on" data-m="u">Pakai nama pengguna</div><div class="chip" data-m="e">Pakai email</div></div>
+  <div id="mhint" class="mu" style="margin:0 0 8px"></div>
  </div>
  <input id="em" type="text" placeholder="Nama pengguna atau email" autocomplete="username" autocapitalize="none" spellcheck="false">
  <input id="pw" type="password" placeholder="Kata sandi" autocomplete="current-password">
@@ -142,6 +146,7 @@ const firebaseConfig={apiKey:"AIzaSyC_QZGyImQdZQ0uCfd_r4pn1URfgTE2SLA",authDomai
 const ADMINS=["vius3204@gmail.com"];
 const USER_DOMAIN="absensi.mpk14.id"; // nama pengguna diubah menjadi nama.pengguna@absensi.mpk14.id di Firebase Authentication
 const SHEET_URL="https://script.google.com/macros/s/AKfycbxhIEk_QOokMXvMdfhV1IEN19h_cHxhjEDJeUbVD_zlbCBnAWwKeFE3CsXWJ2VBepSXaw/exec"; // URL Web App Google Apps Script (lihat Code.gs). Kosongkan untuk menonaktifkan fitur Spreadsheet.
+const WA_URL="https://script.google.com/macros/s/AKfycbzufoqN6aRb4jY8CYmdhS7_dQvui0k6-2Pxx0QE-nyMyMQUaIyKBq869oPRYZ27pD7r/exec"; // URL Web App relay WhatsApp otomatis (lihat wa-relay.gs). Kosong = kirim manual lewat tombol WhatsApp.
 const fapp=initializeApp(firebaseConfig),auth=getAuth(fapp),fdb=getFirestore(fapp);
 (function(){
 var JAB=[["Ketua MPK","KM"],["Wakil Ketua MPK","WK"],["Sekretaris 1 MPK","S1"],["Sekretaris 2 MPK","S2"],["Bendahara 1 MPK","B1"],["Bendahara 2 MPK","B2"],["Komisi A","A"],["Komisi B","B"],["Komisi C","C"],["Komisi D","D"],["Komisi E","E"]];
@@ -155,7 +160,25 @@ function slug(s){return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-
 function toEmail(s){s=(s||"").trim().toLowerCase();if(s.indexOf("@")>=0)return s;var u=slug(s);return u?u+"@"+USER_DOMAIN:""}
 function isUserEmail(e){return (e||"").slice(-(USER_DOMAIN.length+1))==="@"+USER_DOMAIN}
 function who(e){return isUserEmail(e)?e.slice(0,-(USER_DOMAIN.length+1)):e}
-var cfg={start:"08:00",radius:150,lat:null,lng:null},mine={},atts=[],members=[],profile=null,myEmail="",memList=null,mf={},isAdmin=false,tab=1,uid=null,adminMonth="",unsubs=[];
+/* ---- nomor WhatsApp, persetujuan izin, WhatsApp ---- */
+var IZIN=["Izin","Sakit","Cuti"],ORG="MPK SMA Negeri 14 Surabaya";
+function normPhone(s){var d=(s||"").replace(/\D/g,"");if(!d)return "";if(d.indexOf("62")!==0){if(d[0]==="0")d="62"+d.slice(1);else if(d[0]==="8")d="62"+d}return /^62\d{8,13}$/.test(d)?d:""}
+function apSt(r){return r&&r.approval&&r.approval.status||"pending"}
+function izinOf(a){return !a.rec.in&&IZIN.indexOf(a.rec.scheme)>=0}
+function pendingList(l){return l.filter(function(a){return izinOf(a)&&apSt(a.rec)==="pending"}).sort(function(x,y){return x.date<y.date?-1:x.date>y.date?1:0})}
+function phoneOf(a){var m=members.filter(function(x){return x.email===a.email})[0];return m&&m.phone||""}
+function tgl(d){return new Date(d+"T00:00:00").toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
+function waOpen(phone,text){window.open("https://wa.me/"+(phone||"")+"?text="+encodeURIComponent(text),"_blank","noopener")}
+function waSend(msgs){return auth.currentUser.getIdToken().then(function(t){return fetch(WA_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({idToken:t,messages:msgs})})}).then(function(r){return r.json()})}
+function notify(btn,phone,text){if(!phone){alert("Nomor WhatsApp anggota ini belum tercatat.");return}
+ if(!WA_URL){waOpen(phone,text);return}
+ var t0=btn.textContent;btn.disabled=true;btn.textContent="…";
+ waSend([{to:phone,text:text}]).then(function(j){btn.textContent=j&&j.ok&&j.sent?"Terkirim ✓":"Gagal"}).catch(function(){btn.textContent="Gagal"}).finally(function(){setTimeout(function(){btn.disabled=false;btn.textContent=t0},2500)})}
+function izinMsg(a,st,note){return "Halo "+a.name+", pengajuan "+a.rec.scheme.toLowerCase()+" Anda untuk "+tgl(a.date)+" *"+(st==="approved"?"DISETUJUI":"TIDAK DISETUJUI")+"*."+(note?"\nKeterangan: "+note:"")+"\n\n— "+ORG}
+function personMsg(p,bln){return "Halo "+p.n+", rekap absensi "+bln+":\n• Hadir: "+p.h+" hari\n• Terlambat: "+p.l+" kali"+(p.ld.length?" (tgl "+p.ld.join(", ")+")":"")+"\n• Izin/sakit/cuti disetujui: "+p.i+"\n• Pengajuan ditolak: "+p.r+(p.l?"\n\nMohon lebih tepat waktu ya.":"")+"\n\n— "+ORG}
+function reportMsg(per,bln,hd,tl,iz,rj,pend,absent){var lt=Object.keys(per).map(function(k){return per[k]}).filter(function(p){return p.l>0}).sort(function(a,b){return b.l-a.l}).slice(0,15);
+ return "*Laporan Absensi "+bln+"*\n"+ORG+"\n\n• Hadir: "+hd+" (terlambat "+tl+")\n• Izin/sakit/cuti disetujui: "+iz+"\n• Pengajuan ditolak: "+rj+"\n• Menunggu keputusan: "+pend+"\n• Belum ada catatan: "+absent+" anggota"+(lt.length?"\n\n*Paling sering terlambat:*\n"+lt.map(function(p,i){return (i+1)+". "+p.n+" ("+p.kl+") "+p.l+"x"}).join("\n"):"")}
+var cfg={start:"08:00",radius:150,lat:null,lng:null,reportPhone:""},mine={},atts=[],members=[],profile=null,myEmail="",memList=null,mf={},isAdmin=false,tab=1,uid=null,adminMonth="",unsubs=[];
 var downloads={save:function(o){var d=o.data;if(/\.csv$/.test(o.filename))d="\ufeff"+d;var b=new Blob([d]),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=o.filename;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);return Promise.resolve()}};
 var $=function(i){return document.getElementById(i)};
 var p2=function(n){return String(n).padStart(2,"0")};
@@ -182,88 +205,136 @@ function dist(a,b,c,d){var R=6371000,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,h=Math.si
 function safeImg(u){return typeof u==="string"&&(u.indexOf("/_blob/")===0||u.indexOf("https://")===0||u.indexOf("data:image/")===0)?u:null}
 function getPos(){return new Promise(function(ok,no){if(!navigator.geolocation)return no(new Error("GPS tidak tersedia"));
  navigator.geolocation.getCurrentPosition(function(p){ok({lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)})},function(e){no(new Error("GPS ditolak/gagal. Aktifkan izin lokasi."))},{enableHighAccuracy:true,timeout:15000,maximumAge:0})})}
-function statusOf(r){if(!r)return null;if(r.in)return late(r.in.t)?"Terlambat":"Tepat waktu";return r.scheme}
+function statusOf(r){if(!r)return null;if(r.in)return late(r.in.t)?"Terlambat":"Tepat waktu";if(IZIN.indexOf(r.scheme)>=0){var s=apSt(r);return s==="approved"?"Disetujui":s==="rejected"?"Ditolak":"Menunggu"}return r.scheme}
 function mapLink(p,par){if(!p||typeof p.lat!=="number")return;var a=el("a","mu","📍 Peta",par);a.href="https://www.google.com/maps?q="+Number(p.lat)+","+Number(p.lng);a.target="_blank";a.rel="noopener"}
 function table(heads,rows){var t=el("table"),h=el("tr","",null,t);heads.forEach(function(x){el("th","",x,h)});rows.forEach(function(r){var tr=el("tr","",null,t);r.forEach(function(c){var td=el("td",c.cls||"",null,tr);if(c.node)td.appendChild(c.node);else td.textContent=c.t})});return t}
 function photoNode(p){var u=p&&safeImg(p.photo);if(!u)return {t:"–"};var a=el("a");a.href=u;a.target="_blank";a.rel="noopener";var i=el("img","th");i.src=u;i.alt="selfie";a.appendChild(i);return {node:a}}
 function stats(){var w=$("stats");w.textContent="";var now=new Date(),pre=dkey(now).slice(0,7),h=0,l=0;
- for(var i=6;i>=0;i--){var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i),r=mine[dkey(d)],c=el("div","wd"+(i===0?" today":""),d.toLocaleDateString("id-ID",{weekday:"narrow"}),w);el("i",r?(r.in?(late(r.in.t)?"late":"ok"):"off"):"",null,c)}
+ for(var i=6;i>=0;i--){var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i),r=mine[dkey(d)],c=el("div","wd"+(i===0?" today":""),d.toLocaleDateString("id-ID",{weekday:"narrow"}),w);el("i",r?(r.in?(late(r.in.t)?"late":"ok"):(apSt(r)==="rejected"?"late":"off")):"",null,c)}
  Object.keys(mine).forEach(function(k){if(k.indexOf(pre)===0&&mine[k].in){h++;if(late(mine[k].in.t))l++}});
  $("sum").textContent=h?h+" hari hadir bulan ini, "+Math.round((h-l)/h*100)+"% tepat waktu":"Belum ada kehadiran bulan ini"}
 function render(){
  var k=dkey(new Date()),r=mine[k],mode=!r?"in":"done",dl=$("dial"),st=$("status");
- dl.dataset.mode=mode;dl.disabled=mode==="done"||(!profile&&!isAdmin);
+ dl.dataset.mode=mode;dl.disabled=mode==="done"||(!profile&&!isAdmin)||(!!profile&&!profile.phone);
  var L=mode==="in"?["Hadir","tahan untuk absen"]:[r.in?"Sudah hadir":"Tercatat",r.in?"sampai besok":r.scheme];
- if(!profile&&!isAdmin)L=["Terkunci","akun belum terdaftar"];$("l1").textContent=L[0];$("l2").textContent=L[1];
- if(!r){st.textContent="Belum absen";st.className="pill"}else if(r.in){var lt=late(r.in.t);st.textContent=(lt?"Terlambat ":"Tepat waktu ")+hm(r.in.t);st.className="pill "+(lt?"bad":"ok")}else{st.textContent=r.scheme;st.className="pill"}
+ if(!profile&&!isAdmin)L=["Terkunci","akun belum terdaftar"];else if(profile&&!profile.phone)L=["Terkunci","isi nomor WhatsApp"];$("l1").textContent=L[0];$("l2").textContent=L[1];
+ if(!r){st.textContent="Belum absen";st.className="pill"}else if(r.in){var lt=late(r.in.t);st.textContent=(lt?"Terlambat ":"Tepat waktu ")+hm(r.in.t);st.className="pill "+(lt?"bad":"ok")}else{var s2=statusOf(r);st.textContent=r.scheme+" · "+s2;st.className="pill "+(s2==="Ditolak"?"bad":s2==="Disetujui"?"ok":"")}
  $("bizin").disabled=!!r;
+ var pc=isAdmin?pendingList(atts).length:0;$("t2").textContent="Rekap tim"+(pc?" ("+pc+")":"");
  stats();var v=$("view");v.textContent="";
  if(tab===1){var ks=Object.keys(mine).sort().reverse();if(!ks.length){el("p","mu","Belum ada riwayat. Tahan tombol besar untuk absen pertama.",v);return}
   ks.slice(0,40).forEach(function(d){var x=mine[d],t=el("div","tk",null,v),dd=el("div","d",null,t),dt=new Date(d+"T00:00:00");
    el("b","",dt.getDate(),dd);el("span","",dt.toLocaleDateString("id-ID",{month:"short"}),dd);
-   var m=el("div","m",null,t),sT=statusOf(x);el("strong",sT==="Terlambat"?"late":"",sT+" · "+x.scheme,m);
-   m.appendChild(document.createTextNode(x.in?"Hadir "+hm(x.in.t)+(x.out?" · Pulang "+hm(x.out.t):""):(x.note||"Tidak masuk")));
+   var m=el("div","m",null,t),sT=statusOf(x);el("strong",sT==="Terlambat"||sT==="Ditolak"?"late":sT==="Disetujui"?"ok":"",sT+" · "+x.scheme,m);
+   m.appendChild(document.createTextNode(x.in?"Hadir "+hm(x.in.t)+(x.out?" · Pulang "+hm(x.out.t):""):((x.note||"Tidak masuk")+(x.approval&&x.approval.status==="rejected"&&x.approval.note?" · Alasan ditolak: "+x.approval.note:""))));
    var u=x.in&&safeImg(x.in.photo);if(u){var a=el("a","",null,t);a.href=u;a.target="_blank";a.rel="noopener";var i=el("img","th",null,a);i.src=u;i.alt="selfie"}})}
  else if(tab===2)renderAdmin(v);else if(tab===4)renderMembers(v);else renderSettings(v)}
 function monthAtts(){return atts.filter(function(a){return a.date&&a.date.slice(0,7)===adminMonth})}
 function mlabel(m){return new Date(m+"-01T00:00:00").toLocaleDateString("id-ID",{month:"long",year:"numeric"})}
+function decide(a,status,note){var ap={status:status,by:myEmail,at:Date.now()};if(note)ap.note=note;
+ return setDoc(doc(fdb,"attendance",a.id),{approval:ap},{merge:true}).then(function(){a.rec=Object.assign({},a.rec,{approval:ap});pushSheet(a);
+  if(WA_URL){var ph=phoneOf(a);if(ph)waSend([{to:ph,text:izinMsg(a,status,note)}]).catch(function(){})}})}
+function openDecide(queue,gateFn){
+ var q=queue.slice();
+ function show(rej){
+  var sh=$("sheet");sh.textContent="";$("modal").className="modal";
+  if(!q.length){closeModal();if(gateFn)gateFn();else render();return}
+  var a=q[0];
+  el("h3","",gateFn?"Laporan belum bisa dibuat":"Putuskan pengajuan izin",sh);
+  if(gateFn)el("p","mu","Masih ada "+q.length+" pengajuan izin yang belum diputuskan. Setujui atau tolak semuanya dulu. Setelah selesai, laporan langsung dibuat.",sh);
+  var c=el("div","tk",null,sh);c.style.gridTemplateColumns="1fr";c.style.margin="10px 0";
+  var m=el("div","m",null,c);el("strong","",a.name+" · Kelas "+a.kelas,m);
+  m.appendChild(document.createTextNode(jab(a)+" · "+a.rec.scheme+" · "+tgl(a.date)));m.appendChild(document.createElement("br"));
+  m.appendChild(document.createTextNode("Keterangan: "+(a.rec.note||"(tidak ada)")));
+  var er=el("div","late","",sh),row=el("div","row",null,sh);
+  function fail(e,bs){er.textContent="Gagal: "+(e&&e.message||e);bs.forEach(function(b){b.disabled=false})}
+  if(!rej){
+   var ok=el("button","btn","✔ Setujui",row),no=el("button","btn g","✖ Tidak disetujui",row);
+   ok.onclick=function(){ok.disabled=no.disabled=true;decide(a,"approved","").then(function(){q.shift();show()}).catch(function(e){fail(e,[ok,no])})};
+   no.onclick=function(){show(true)};
+  }else{
+   var ta=el("textarea","",null,sh);ta.placeholder="Keterangan penolakan (wajib diisi)";ta.maxLength=120;sh.insertBefore(ta,er);
+   var go=el("button","btn","Simpan: tidak disetujui",row),bk=el("button","btn g","Kembali",row);
+   go.onclick=function(){var t=ta.value.trim();if(t.length<3){er.textContent="Keterangan penolakan wajib diisi.";return}go.disabled=bk.disabled=true;decide(a,"rejected",t).then(function(){q.shift();show()}).catch(function(e){fail(e,[go,bk])})};
+   bk.onclick=function(){show()};
+  }
+  var cx=el("button","btn g","Tutup",sh);cx.style.marginTop="8px";cx.onclick=closeModal}
+ show()}
+function gated(fn){var p=pendingList(monthAtts());if(!p.length)return fn();openDecide(p,fn)}
 function renderAdmin(v){
  if(!adminMonth)adminMonth=dkey(new Date()).slice(0,7);
  var top=el("div","row",null,v),mi=el("input","",null,top);mi.type="month";mi.value=adminMonth;mi.onchange=function(){adminMonth=mi.value||adminMonth;render()};
- var ex=el("button","btn","⬇ Excel",top);ex.style.flex="0 0 104px";ex.style.margin="0 0 8px";ex.onclick=exportXlsx;var cv=el("button","btn g","CSV",top);cv.style.flex="0 0 70px";cv.style.margin="0 0 8px";cv.onclick=exportCsv;
+ var ex=el("button","btn","⬇ Excel",top);ex.style.flex="0 0 104px";ex.style.margin="0 0 8px";ex.onclick=function(){gated(exportXlsx)};var cv=el("button","btn g","CSV",top);cv.style.flex="0 0 70px";cv.style.margin="0 0 8px";cv.onclick=function(){gated(exportCsv)};
  if(SHEET_URL){var sb=el("button","btn g","Sheet",top);sb.style.flex="0 0 74px";sb.style.margin="0 0 8px";sb.onclick=function(){syncSheet(sb)}}
- var list=monthAtts().sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:a.name.localeCompare(b.name)}),present={},per={},hd=0,tl=0,iz=0,rows=[];
- list.forEach(function(a){present[a.email]=1;var x=a.rec,st=statusOf(x),pk=a.email||a.uid,p=per[pk]=per[pk]||{n:a.name,kl:a.kelas,km:jab(a),h:0,l:0,i:0};
-  if(x.in){hd++;p.h++;if(late(x.in.t)){tl++;p.l++}}else{iz++;p.i++}
+ var list=monthAtts().sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:a.name.localeCompare(b.name)}),present={},per={},hd=0,tl=0,iz=0,rj=0,pend=0,rows=[],izs=[];
+ list.forEach(function(a){present[a.email]=1;var x=a.rec,st=statusOf(x),pk=a.email||a.uid,p=per[pk]=per[pk]||{n:a.name,kl:a.kelas,km:jab(a),ph:phoneOf(a),h:0,l:0,i:0,r:0,ld:[]};
+  if(x.in){hd++;p.h++;if(late(x.in.t)){tl++;p.l++;p.ld.push(+a.date.slice(8))}}else{var s=apSt(x);if(s==="approved"){iz++;p.i++}else if(s==="rejected"){rj++;p.r++}else pend++;izs.push(a)}
   var loc=el("span");if(x.in)mapLink(x.in,loc);
-  rows.push([photoNode(x.in),{t:a.date.slice(8)+"/"+a.date.slice(5,7)},{t:a.name},{t:a.kelas},{t:jab(a)},{t:x.scheme},{t:hm(x.in&&x.in.t),cls:x.in&&late(x.in.t)?"late":""},{t:x.in&&x.in.dist!=null?x.in.dist+" m":"–"},{node:loc},{t:st,cls:st==="Terlambat"?"late":"ok"}])});
- el("p","mu",mlabel(adminMonth)+": "+list.length+" catatan · "+hd+" hadir ("+tl+" terlambat) · "+iz+" izin/sakit/cuti",v);
+  rows.push([photoNode(x.in),{t:a.date.slice(8)+"/"+a.date.slice(5,7)},{t:a.name},{t:a.kelas},{t:jab(a)},{t:x.scheme},{t:hm(x.in&&x.in.t),cls:x.in&&late(x.in.t)?"late":""},{t:x.in&&x.in.dist!=null?x.in.dist+" m":"–"},{node:loc},{t:st,cls:st==="Terlambat"||st==="Ditolak"?"late":st==="Menunggu"?"":"ok"}])});
+ el("p","mu",mlabel(adminMonth)+": "+list.length+" catatan · "+hd+" hadir ("+tl+" terlambat) · "+iz+" izin disetujui · "+rj+" ditolak · "+pend+" menunggu",v);
  if(!list.length){el("p","mu","Belum ada catatan absensi pada bulan ini.",v);return}
  var absent=members.filter(function(m){return !present[m.email]});
  if(absent.length)el("p","mu","Belum ada catatan bulan ini: "+absent.map(function(m){return m.nama+" ("+m.kelas+")"}).join(", "),v);
- var HS="font:700 16px Unbounded,sans-serif;margin:20px 0 10px";
+ var HS="font:700 16px Unbounded,sans-serif;margin:20px 0 10px",bln=mlabel(adminMonth);
+ var wr=el("div","row",null,v);
+ var wp=el("button","btn g","📲 Laporan ke pembina",wr);wp.style.fontSize="14px";wp.onclick=function(){var t=reportMsg(per,bln,hd,tl,iz,rj,pend,absent.length);if(WA_URL&&cfg.reportPhone)notify(wp,cfg.reportPhone,t);else waOpen(cfg.reportPhone||"",t)};
+ var late0=Object.keys(per).filter(function(k){return per[k].l>0&&per[k].ph});
+ if(WA_URL&&late0.length){var wl=el("button","btn g","📲 Kirim ke yang terlambat ("+late0.length+")",wr);wl.style.fontSize="14px";wl.onclick=function(){if(!confirm("Kirim pesan keterlambatan ke "+late0.length+" anggota?"))return;wl.disabled=true;
+  waSend(late0.slice(0,30).map(function(k){return {to:per[k].ph,text:personMsg(per[k],bln)}})).then(function(j){alert(j&&j.ok?"Terkirim: "+j.sent+", gagal: "+j.failed:"Ditolak: "+(j&&j.error||"tidak diketahui"))}).catch(function(){alert("Gagal menghubungi layanan WhatsApp.")}).finally(function(){wl.disabled=false})}}
+ if(izs.length){
+  el("h3","","Pengajuan izin ("+izs.length+")",v).style.cssText=HS;
+  izs.sort(function(a,b){var pa=apSt(a.rec)==="pending"?0:1,pb=apSt(b.rec)==="pending"?0:1;return pa-pb||(a.date<b.date?-1:1)}).forEach(function(a){
+   var st=apSt(a.rec),t=el("div","tk",null,v),d=el("div","d",null,t),dt=new Date(a.date+"T00:00:00");
+   el("b","",dt.getDate(),d);el("span","",dt.toLocaleDateString("id-ID",{month:"short"}),d);
+   var m=el("div","m",null,t),ap=a.rec.approval||{};el("strong",st==="rejected"?"late":st==="approved"?"ok":"",a.name+" · "+a.rec.scheme+" · "+statusOf(a.rec),m);
+   m.appendChild(document.createTextNode("Kelas "+a.kelas+(a.rec.note?" · "+a.rec.note:"")+(st==="rejected"&&ap.note?" · Ditolak: "+ap.note:"")));
+   var b=el("div","",null,t);
+   if(st==="pending"){var pb=el("button","btn","Putuskan",b);pb.style.cssText="padding:8px 12px;margin:0;font-size:13px";pb.onclick=function(){openDecide([a],null)}}
+   else{var wb2=el("button","btn g","📲 WA",b);wb2.style.cssText="padding:8px 12px;margin:0;font-size:13px";wb2.onclick=function(){notify(wb2,phoneOf(a),izinMsg(a,st,ap.note))}}})}
  el("h3","","Ringkasan per orang",v).style.cssText=HS;
- var sw=el("div","tw",null,v);sw.appendChild(table(["Nama","Kelas","Jabatan","Hadir","Terlambat","Izin/Sakit/Cuti","% tepat waktu"],Object.keys(per).sort(function(x,y){return per[x].n.localeCompare(per[y].n)}).map(function(k){var p=per[k];return [{t:p.n},{t:p.kl},{t:p.km},{t:String(p.h)},{t:String(p.l)},{t:String(p.i)},{t:p.h?Math.round((p.h-p.l)/p.h*100)+"%":"–"}]})));
+ var sw=el("div","tw",null,v);sw.appendChild(table(["Nama","Kelas","Jabatan","Hadir","Terlambat","Izin","Ditolak","% tepat waktu","WA"],Object.keys(per).sort(function(x,y){return per[x].n.localeCompare(per[y].n)}).map(function(k){var p=per[k],wn=el("button","btn g","📲");wn.style.cssText="padding:6px 10px;margin:0;font-size:13px;width:auto";wn.onclick=function(){notify(wn,p.ph,personMsg(p,bln))};
+  return [{t:p.n},{t:p.kl},{t:p.km},{t:String(p.h)},{t:String(p.l)},{t:String(p.i)},{t:String(p.r)},{t:p.h?Math.round((p.h-p.l)/p.h*100)+"%":"–"},{node:wn}]})));
  el("h3","","Detail harian",v).style.cssText=HS;
  var tw=el("div","tw",null,v);tw.appendChild(table(["Foto","Tanggal","Nama","Kelas","Jabatan","Skema","Waktu hadir","Jarak","Lokasi","Status"],rows))}
+function noteOf(x){var ap=x.approval||{};return (x.note||"")+(apSt(x)==="rejected"&&ap.note?(x.note?" | ":"")+"Ditolak: "+ap.note:"")}
 async function exportXlsx(){
  if(!window.ExcelJS)return alert("Pustaka Excel belum termuat. Muat ulang halaman lalu coba lagi.");
  if(!monthAtts().length)return alert("Tidak ada data absensi pada "+mlabel(adminMonth)+".");
  var list=monthAtts().map(function(a){return {k:a.date,n:a.name,kl:a.kelas,km:jab(a),x:a.rec,st:statusOf(a.rec),key:a.email||a.uid}});
  list.sort(function(a,b){return a.k<b.k?1:a.k>b.k?-1:a.n.localeCompare(b.n)});
- var per={};list.forEach(function(o){var p=per[o.key]=per[o.key]||{n:o.n,kl:o.kl,km:o.km,h:0,l:0,i:0};if(o.x.in){p.h++;if(late(o.x.in.t))p.l++}else p.i++});
+ var per={};list.forEach(function(o){var p=per[o.key]=per[o.key]||{n:o.n,kl:o.kl,km:o.km,h:0,l:0,i:0,r:0};if(o.x.in){p.h++;if(late(o.x.in.t))p.l++}else if(apSt(o.x)==="rejected")p.r++;else p.i++});
  var C=function(a){return {argb:a}},thin={style:"thin",color:C("FFE3E8F2")},bd={top:thin,bottom:thin,left:thin,right:thin},fill=function(a){return {type:"pattern",pattern:"solid",fgColor:C(a)}};
  var wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Rekap",{views:[{state:"frozen",ySplit:7,showGridLines:false}]});
- [5,13,24,9,19,13,10,14,10,12,26].forEach(function(w,i){ws.getColumn(i+1).width=w});
+ [5,13,24,9,19,13,10,14,10,12,40].forEach(function(w,i){ws.getColumn(i+1).width=w});
  var lg=document.querySelector("#app .logo");if(lg&&lg.src.indexOf("base64,")>0){var im=wb.addImage({base64:lg.src.split("base64,")[1],extension:"png"});ws.addImage(im,{tl:{col:0.15,row:0.1},ext:{width:68,height:68}})}
  [1,2,3].forEach(function(r){ws.getRow(r).height=24});
  ws.mergeCells("C1:K1");ws.getCell("C1").value="LAPORAN ABSENSI DIGITAL";ws.getCell("C1").font={size:20,bold:true,color:C("FF4F46E5")};
  ws.mergeCells("C2:K2");ws.getCell("C2").value="Majelis Perwakilan Kelas · SMA Negeri 14 Surabaya";ws.getCell("C2").font={size:12,bold:true,color:C("FF1A2233")};
  ws.mergeCells("C3:K3");ws.getCell("C3").value="Periode "+mlabel(adminMonth)+" · Dibuat "+new Date().toLocaleString("id-ID");ws.getCell("C3").font={size:10,color:C("FF6B7690")};
- var hd=0,tl=0,iz=0;list.forEach(function(o){if(o.x.in){hd++;if(late(o.x.in.t))tl++}else iz++});
- ws.mergeCells("A5:K5");var sm=ws.getCell("A5");sm.value="Total "+list.length+" catatan   |   Hadir "+hd+"   |   Terlambat "+tl+"   |   Izin / Sakit / Cuti "+iz;sm.font={bold:true,size:11,color:C("FF1A2233")};sm.fill=fill("FFE0E7FF");sm.alignment={vertical:"middle",horizontal:"center"};ws.getRow(5).height=26;
+ var hd=0,tl=0,iz=0,rj=0;list.forEach(function(o){if(o.x.in){hd++;if(late(o.x.in.t))tl++}else if(apSt(o.x)==="rejected")rj++;else iz++});
+ ws.mergeCells("A5:K5");var sm=ws.getCell("A5");sm.value="Total "+list.length+" catatan   |   Hadir "+hd+"   |   Terlambat "+tl+"   |   Izin disetujui "+iz+"   |   Izin ditolak "+rj;sm.font={bold:true,size:11,color:C("FF1A2233")};sm.fill=fill("FFE0E7FF");sm.alignment={vertical:"middle",horizontal:"center"};ws.getRow(5).height=26;
  var head=ws.getRow(7);head.height=26;
  ["No","Tanggal","Nama","Kelas","Jabatan","Skema","Waktu hadir","Status","Jarak (m)","Lokasi","Catatan"].forEach(function(t,i){var c=head.getCell(i+1);c.value=t;c.font={bold:true,color:C("FFFFFFFF"),size:11};c.fill=fill("FF4F46E5");c.alignment={vertical:"middle",horizontal:i===2||i===10?"left":"center"};c.border=bd});
  list.forEach(function(o,i){var i0=o.x.in||{},r=ws.getRow(8+i);r.height=20;
-  [i+1,o.k,o.n,o.kl,o.km,o.x.scheme,i0.t?hm(i0.t):"-",o.st,i0.dist==null?"-":i0.dist,"-",o.x.note||""].forEach(function(val,j){var c=r.getCell(j+1);c.value=val;c.border=bd;c.alignment={vertical:"middle",horizontal:j===2||j===10?"left":"center"};if(i%2)c.fill=fill("FFF4F6FB")});
-  var sc=r.getCell(8),f=o.st==="Tepat waktu"?["FF166534","FFDCFCE7"]:o.st==="Terlambat"?["FF991B1B","FFFEE2E2"]:["FF92400E","FFFEF3C7"];sc.font={bold:true,color:C(f[0])};sc.fill=fill(f[1]);
+  [i+1,o.k,o.n,o.kl,o.km,o.x.scheme,i0.t?hm(i0.t):"-",o.st,i0.dist==null?"-":i0.dist,"-",noteOf(o.x)].forEach(function(val,j){var c=r.getCell(j+1);c.value=val;c.border=bd;c.alignment={vertical:"middle",horizontal:j===2||j===10?"left":"center",wrapText:j===10};if(i%2)c.fill=fill("FFF4F6FB")});
+  var sc=r.getCell(8),f=o.st==="Tepat waktu"?["FF166534","FFDCFCE7"]:o.st==="Terlambat"||o.st==="Ditolak"?["FF991B1B","FFFEE2E2"]:o.st==="Disetujui"?["FF1E40AF","FFDBEAFE"]:["FF92400E","FFFEF3C7"];sc.font={bold:true,color:C(f[0])};sc.fill=fill(f[1]);
   if(typeof i0.lat==="number"){var lc=r.getCell(10);lc.value={text:"Buka peta",hyperlink:"https://www.google.com/maps?q="+Number(i0.lat)+","+Number(i0.lng)};lc.font={color:C("FF2563EB"),underline:true}}});
  ws.autoFilter={from:"A7",to:"K"+(7+Math.max(1,list.length))};
  var w2=wb.addWorksheet("Per Orang",{views:[{state:"frozen",ySplit:1,showGridLines:false}]});
- [26,9,19,10,12,18,16].forEach(function(w,i){w2.getColumn(i+1).width=w});
- var h2=w2.getRow(1);h2.height=26;["Nama","Kelas","Jabatan","Hadir","Terlambat","Izin/Sakit/Cuti","% Tepat waktu"].forEach(function(t,i){var c=h2.getCell(i+1);c.value=t;c.font={bold:true,color:C("FFFFFFFF")};c.fill=fill("FF4F46E5");c.alignment={vertical:"middle",horizontal:i?"center":"left"};c.border=bd});
- Object.keys(per).sort(function(a,b){return per[a].n.localeCompare(per[b].n)}).forEach(function(k,i){var p=per[k],r=w2.getRow(i+2);r.height=20;[p.n,p.kl,p.km,p.h,p.l,p.i,p.h?(p.h-p.l)/p.h:0].forEach(function(val,j){var c=r.getCell(j+1);c.value=val;c.border=bd;c.alignment={vertical:"middle",horizontal:j?"center":"left"};if(i%2)c.fill=fill("FFF4F6FB");if(j===6){c.numFmt="0%";c.font={bold:true,color:C(val>=0.9?"FF166534":val>=0.7?"FF92400E":"FF991B1B")}}})});
+ [26,9,19,10,12,14,12,16].forEach(function(w,i){w2.getColumn(i+1).width=w});
+ var h2=w2.getRow(1);h2.height=26;["Nama","Kelas","Jabatan","Hadir","Terlambat","Izin disetujui","Izin ditolak","% Tepat waktu"].forEach(function(t,i){var c=h2.getCell(i+1);c.value=t;c.font={bold:true,color:C("FFFFFFFF")};c.fill=fill("FF4F46E5");c.alignment={vertical:"middle",horizontal:i?"center":"left"};c.border=bd});
+ Object.keys(per).sort(function(a,b){return per[a].n.localeCompare(per[b].n)}).forEach(function(k,i){var p=per[k],r=w2.getRow(i+2);r.height=20;[p.n,p.kl,p.km,p.h,p.l,p.i,p.r,p.h?(p.h-p.l)/p.h:0].forEach(function(val,j){var c=r.getCell(j+1);c.value=val;c.border=bd;c.alignment={vertical:"middle",horizontal:j?"center":"left"};if(i%2)c.fill=fill("FFF4F6FB");if(j===7){c.numFmt="0%";c.font={bold:true,color:C(val>=0.9?"FF166534":val>=0.7?"FF92400E":"FF991B1B")}}})});
  try{var buf=await wb.xlsx.writeBuffer();await downloads.save({filename:"laporan-absensi-"+adminMonth+".xlsx",data:buf})}catch(e){alert("Gagal membuat Excel: "+(e&&e.message||e))}}
 function exportCsv(){
  if(!monthAtts().length)return alert("Tidak ada data absensi pada "+mlabel(adminMonth)+".");
- var L=[["Tanggal","Nama","Kelas","Jabatan","Skema","Waktu_hadir","Jarak_m","Lat","Lng","Catatan"]];
+ var L=[["Tanggal","Nama","Kelas","Jabatan","Skema","Status","Waktu_hadir","Jarak_m","Lat","Lng","Catatan"]];
  monthAtts().sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:a.name.localeCompare(b.name)}).forEach(function(a){var x=a.rec,i=x.in||{};
-  L.push([a.date,a.name,a.kelas,jab(a),x.scheme,hm(i.t),i.dist==null?"":i.dist,i.lat||"",i.lng||"",x.note||""])});
+  L.push([a.date,a.name,a.kelas,jab(a),x.scheme,statusOf(x),hm(i.t),i.dist==null?"":i.dist,i.lat||"",i.lng||"",noteOf(x)])});
  var csv=L.map(function(r){return r.map(function(c){c=String(c);if(/^[=+\-@]/.test(c))c="'"+c;return '"'+c.replace(/"/g,'""')+'"'}).join(",")}).join("\n");
  downloads.save({filename:"absensi-"+adminMonth+".csv",data:csv}).catch(function(){})}
-function normMember(em,nm,kl,km){var raw=(em||"").trim();em=toEmail(raw);nm=(nm||"").trim();kl=(kl||"").trim();km=jabParse(km);
- if(!/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(em))return "Nama pengguna/email tidak valid: "+raw;if(!nm||nm.length>40)return "Nama harus 1-40 huruf: "+raw;if(!kl||kl.length>10)return "Kelas harus 1-10 karakter: "+raw;if(!km)return "Jabatan tidak dikenali: "+raw;
- return {email:em,data:{nama:nm,kelas:kl,jabatan:km}}}
+function normMember(em,nm,kl,km,ph){var raw=(em||"").trim();em=toEmail(raw);nm=(nm||"").trim();kl=(kl||"").trim();km=jabParse(km);var pn=ph?normPhone(ph):"";
+ if(!/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(em))return "Nama pengguna/email tidak valid: "+raw;if(!nm||nm.length>40)return "Nama harus 1-40 huruf: "+raw;if(!kl||kl.length>10)return "Kelas harus 1-10 karakter: "+raw;if(!km)return "Jabatan tidak dikenali: "+raw;if(ph&&!pn)return "Nomor WhatsApp tidak valid: "+raw;
+ var d={nama:nm,kelas:kl,jabatan:km};if(pn)d.phone=pn;return {email:em,data:d}}
 function fillMem(){fillMem0();if(!memList)return;
  el("h3","","Admin ("+(ADMINS.length+adminList.length)+")",memList).style.cssText="font:700 16px Unbounded,sans-serif;margin:20px 0 10px";
  ADMINS.concat(adminList.filter(function(e){return ADMINS.indexOf(e)<0})).forEach(function(email){var t=el("div","tk",null,memList),x=el("div","m",null,t);t.style.gridTemplateColumns="1fr auto";t.style.paddingLeft="16px";
@@ -272,22 +343,26 @@ function fillMem(){fillMem0();if(!memList)return;
 function fillMem0(){if(!memList)return;memList.textContent="";
  if(!members.length){el("p","mu","Belum ada anggota.",memList);return}
  members.forEach(function(m){var t=el("div","tk",null,memList),d=el("div","d",null,t);el("b","",jabCode(m),d);el("span","","Jabatan",d);
-  var x=el("div","m",null,t);el("strong","",m.nama,x);x.appendChild(document.createTextNode(jab(m)+" · Kelas "+m.kelas+" · "+who(m.email)));
-  var b=el("div","",null,t),e=el("button","btn g","Ubah",b);e.style.cssText="padding:8px 12px;margin:0 0 6px;font-size:13px";e.onclick=function(){mf.em.value=who(m.email);mf.nm.value=m.nama;mf.kl.value=m.kelas;mf.km.value=jab(m)==="-"?"":jab(m);mf.em.scrollIntoView({block:"center"})};
+  var x=el("div","m",null,t);el("strong","",m.nama,x);x.appendChild(document.createTextNode(jab(m)+" · Kelas "+m.kelas+" · "+who(m.email)+" · "+(m.phone?"WA "+m.phone:"WA belum diisi")));
+  var b=el("div","",null,t),e=el("button","btn g","Ubah",b);e.style.cssText="padding:8px 12px;margin:0 0 6px;font-size:13px";e.onclick=function(){mf.em.value=who(m.email);mf.nm.value=m.nama;mf.kl.value=m.kelas;mf.km.value=jab(m)==="-"?"":jab(m);mf.ph.value=m.phone||"";mf.em.scrollIntoView({block:"center"})};
   var r=el("button","btn g","Hapus",b);r.style.cssText="padding:8px 12px;margin:0;font-size:13px;color:var(--bad)";r.onclick=function(){if(confirm("Hapus "+m.nama+" dari daftar?"))deleteDoc(doc(fdb,"members",m.email)).catch(function(e){alert("Gagal: "+(e&&e.message||e))})}})}
 function renderMembers(v){
- el("p","mu","Anggota bisa mendaftar sendiri di halaman login, atau Anda daftarkan lebih dulu di sini. Anggota masuk memakai nama pengguna (nama lengkap yang diketik apa adanya sudah cukup, mis. Budi Santoso) atau email.",v);
+ el("p","mu","Anggota bisa mendaftar sendiri di halaman login, atau Anda daftarkan lebih dulu di sini. Nomor WhatsApp wajib diisi anggota saat mendaftar atau saat pertama kali masuk.",v);
  mf.em=el("input","",null,v);mf.em.placeholder="Nama pengguna atau email";mf.em.autocapitalize="none";
  mf.nm=el("input","",null,v);mf.nm.placeholder="Nama lengkap";mf.nm.maxLength=40;
  var r=el("div","row",null,v);mf.kl=el("input","",null,r);mf.kl.placeholder="Kelas (mis. XI-3)";mf.kl.maxLength=10;
+ mf.ph=el("input","",null,r);mf.ph.type="tel";mf.ph.placeholder="No. WhatsApp";mf.ph.maxLength=16;
  mf.km=el("select","",null,v);jabFill(mf.km);
- var s=el("button","btn","Simpan anggota",v);s.onclick=function(){var n=normMember(mf.em.value||mf.nm.value,mf.nm.value,mf.kl.value,mf.km.value);if(typeof n==="string")return alert(n);
-  setDoc(doc(fdb,"members",n.email),n.data).then(function(){mf.em.value=mf.nm.value=mf.kl.value=""}).catch(function(e){alert("Gagal: "+(e&&e.message||e))})};
- el("p","mu","Impor banyak sekaligus, satu baris per anggota. Format lengkap: nama pengguna/email, nama lengkap, kelas, jabatan. Jika cukup dari nama lengkap: nama lengkap, kelas, jabatan (nama pengguna dibuat otomatis dari nama). Jabatan: Ketua MPK, Wakil Ketua MPK, Sekretaris 1 MPK, Sekretaris 2 MPK, Bendahara 1 MPK, Bendahara 2 MPK, atau Komisi A-E (untuk komisi cukup huruf A-E).",v).style.marginTop="16px";
- var ta=el("textarea","",null,v);ta.placeholder="Budi Santoso, XI-3, Ketua MPK\nSiti Aminah, X-2, A";
- var ib=el("button","btn g","Impor daftar",v);ib.onclick=function(){var bad=[],ok=[];ta.value.split("\n").forEach(function(l){if(!l.trim())return;var p=l.split(/[,;\t]/).map(function(x){return x.trim()});if(p.length===3)p=[p[0],p[0],p[1],p[2]];var n=normMember(p[0],p[1],p[2],p[3]);if(typeof n==="string")bad.push(n);else ok.push(n)});
+ var s=el("button","btn","Simpan anggota",v);s.onclick=function(){var n=normMember(mf.em.value||mf.nm.value,mf.nm.value,mf.kl.value,mf.km.value,mf.ph.value);if(typeof n==="string")return alert(n);
+  setDoc(doc(fdb,"members",n.email),n.data,{merge:true}).then(function(){mf.em.value=mf.nm.value=mf.kl.value=mf.ph.value=""}).catch(function(e){alert("Gagal: "+(e&&e.message||e))})};
+ el("p","mu","Impor banyak sekaligus, satu baris per anggota. Format: nama lengkap, kelas, jabatan, no WA (no WA boleh dikosongkan; nama pengguna dibuat otomatis dari nama). Untuk nama pengguna sendiri: nama pengguna, nama lengkap, kelas, jabatan, no WA. Jabatan: Ketua MPK, Wakil Ketua MPK, Sekretaris 1 MPK, Sekretaris 2 MPK, Bendahara 1 MPK, Bendahara 2 MPK, atau Komisi A-E (cukup huruf A-E).",v).style.marginTop="16px";
+ var ta=el("textarea","",null,v);ta.placeholder="Budi Santoso, XI-3, Ketua MPK, 081234567890\nSiti Aminah, X-2, A";
+ var ib=el("button","btn g","Impor daftar",v);ib.onclick=function(){var bad=[],ok=[];ta.value.split("\n").forEach(function(l){if(!l.trim())return;var p=l.split(/[,;\t]/).map(function(x){return x.trim()}),ph="";
+   if(p.length>=4&&!jabParse(p[3])&&normPhone(p[3])){ph=p[3];p=p.slice(0,3)}else if(p.length>=5){ph=p[4];p=p.slice(0,4)}
+   if(p.length===3)p=[p[0],p[0],p[1],p[2]];
+   var n=normMember(p[0],p[1],p[2],p[3],ph);if(typeof n==="string")bad.push(n);else ok.push(n)});
   if(bad.length)return alert("Perbaiki dulu:\n"+bad.slice(0,6).join("\n"));if(!ok.length)return;
-  Promise.all(ok.map(function(n){return setDoc(doc(fdb,"members",n.email),n.data)})).then(function(){ta.value="";alert(ok.length+" anggota disimpan.")}).catch(function(e){alert("Gagal: "+(e&&e.message||e))})};
+  Promise.all(ok.map(function(n){return setDoc(doc(fdb,"members",n.email),n.data,{merge:true})})).then(function(){ta.value="";alert(ok.length+" anggota disimpan.")}).catch(function(e){alert("Gagal: "+(e&&e.message||e))})};
  el("h3","","Daftar anggota ("+members.length+")",v).style.cssText="font:700 16px Unbounded,sans-serif;margin:20px 0 10px";
  memList=el("div","",null,v);fillMem()}
 function renderSettings(v){
@@ -296,8 +371,9 @@ function renderSettings(v){
  b.onclick=function(){b.textContent="Mencari GPS…";getPos().then(function(p){cfg.lat=p.lat;cfg.lng=p.lng;saveCfg()}).catch(function(e){alert(e.message);render()})};
  el("label","mu","Radius lokasi absen (meter)",v);var r=el("input","",null,v);r.type="number";r.min="20";r.value=cfg.radius;
  el("label","mu","Batas jam hadir (lewat dari ini dianggap terlambat)",v);var t=el("input","",null,v);t.type="time";t.value=cfg.start;
- var s=el("button","btn","Simpan pengaturan",v);s.style.width="100%";s.onclick=function(){cfg.radius=Math.max(20,+r.value||150);cfg.start=t.value||"08:00";saveCfg()}}
-function saveCfg(){setDoc(doc(fdb,"config","office"),{start:cfg.start,radius:cfg.radius,lat:cfg.lat,lng:cfg.lng}).then(function(){render()}).catch(function(e){alert("Gagal: "+(e&&e.message||e))})}
+ el("label","mu","Nomor WhatsApp penerima laporan (pembina/guru, opsional)",v);var rp2=el("input","",null,v);rp2.type="tel";rp2.placeholder="0812xxxxxxx";rp2.value=cfg.reportPhone||"";
+ var s=el("button","btn","Simpan pengaturan",v);s.style.width="100%";s.onclick=function(){var ph=rp2.value.trim()?normPhone(rp2.value):"";if(rp2.value.trim()&&!ph)return alert("Nomor WhatsApp tidak valid.");cfg.reportPhone=ph;cfg.radius=Math.max(20,+r.value||150);cfg.start=t.value||"08:00";saveCfg()}}
+function saveCfg(){setDoc(doc(fdb,"config","office"),{start:cfg.start,radius:cfg.radius,lat:cfg.lat,lng:cfg.lng,reportPhone:cfg.reportPhone||""}).then(function(){render()}).catch(function(e){alert("Gagal: "+(e&&e.message||e))})}
 /* ---- integrasi Google Spreadsheet (aktif jika SHEET_URL diisi) ---- */
 function sheetRow(a){var x=a.rec||{},i=x.in||{};return {email:a.email||"",date:a.date,time:i.t?hm(i.t):"",name:a.name,kelas:a.kelas,jabatan:jab(a),scheme:x.scheme,status:statusOf(x)||"",dist:i.dist==null?"":i.dist,lat:typeof i.lat==="number"?i.lat:"",lng:typeof i.lng==="number"?i.lng:"",note:x.note||""}}
 function sheetPost(body){return auth.currentUser.getIdToken().then(function(t){body.idToken=t;return fetch(SHEET_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)})})}
@@ -310,11 +386,11 @@ function syncSheet(b){if(!SHEET_URL)return;if(!atts.length)return alert("Belum a
 function save(rec){var name=profile?profile.nama:$("name").value.trim(),date=dkey(new Date());
  var o=Object.assign({},mine);o[date]=rec;mine=o;render();
  var p={uid:uid,email:myEmail,date:date,name:name,kelas:profile?profile.kelas:"-",jabatan:profile?jab(profile):"-",scheme:rec.scheme,updatedAt:serverTimestamp()};
- if(rec.in)p.masuk=rec.in;if(rec.out)p.pulang=rec.out;if(rec.note)p.note=rec.note;
+ if(rec.in)p.masuk=rec.in;if(rec.out)p.pulang=rec.out;if(rec.note)p.note=rec.note;if(IZIN.indexOf(rec.scheme)>=0&&!rec.in){p.approval={status:"pending"};rec.approval=p.approval}
  return setDoc(doc(fdb,"attendance",uid+"_"+date),p).then(function(){pushSheet({email:myEmail,date:date,name:name,kelas:p.kelas,jabatan:p.jabatan,rec:rec})})}
-function needName(){if(!profile&&!isAdmin){alert("Akun Anda belum terdaftar di Daftar Anggota. Hubungi admin.");return true}if(!$("name").value.trim()){alert("Isi nama lengkap dulu.");$("name").focus();return true}}
+function needName(){if(profile&&!profile.phone){openPhone();return true}if(!profile&&!isAdmin){alert("Akun Anda belum terdaftar di Daftar Anggota. Hubungi admin.");return true}if(!$("name").value.trim()){alert("Isi nama lengkap dulu.");$("name").focus();return true}}
 function updateProf(){var n=$("name"),p=$("prof");p.style.color="";
- if(profile){n.value=profile.nama;n.readOnly=true;p.textContent="Kelas "+profile.kelas+" · "+jab(profile)}
+ if(profile){n.value=profile.nama;n.readOnly=true;p.textContent="Kelas "+profile.kelas+" · "+jab(profile)+(profile.phone?" · WA "+profile.phone:"");if(!profile.phone){p.textContent="Nomor WhatsApp belum diisi. Ketuk di sini untuk mengisi.";p.style.color="var(--bad)";p.style.cursor="pointer"}}
  else if(isAdmin){n.readOnly=false;p.textContent="Anda admin dan belum ada di Daftar Anggota. Tambahkan diri Anda di tab Anggota, atau isi nama manual."}
  else{n.readOnly=true;n.value="";p.textContent="Akun "+who(myEmail)+" belum terdaftar di Daftar Anggota. Hubungi admin.";p.style.color="var(--bad)"}}
 /* ---- modal absen dengan selfie + GPS ---- */
@@ -356,9 +432,17 @@ function openProfile(){var sh=$("sheet");sh.textContent="";$("modal").className=
  var nm=el("input","",null,sh);nm.placeholder="Nama lengkap";nm.maxLength=40;
  var r=el("div","row",null,sh),kl=el("input","",null,r);kl.placeholder="Kelas (mis. XI-3)";kl.maxLength=10;
  var km=el("select","",null,sh);jabFill(km,"Jabatan");
+ var ph=el("input","",null,sh);ph.type="tel";ph.placeholder="No. WhatsApp (wajib)";ph.maxLength=16;
  var er=el("div","late","",sh),ok=el("button","btn","Simpan",sh);ok.style.width="100%";
- ok.onclick=function(){var a=nm.value.trim(),b=kl.value.trim(),c=km.value;if(!a||!b||!c){er.textContent="Lengkapi nama, kelas, dan jabatan.";return}ok.disabled=true;
-  setDoc(doc(fdb,"members",myEmail),{nama:a,kelas:b,jabatan:c}).then(closeModal).catch(function(e){er.textContent="Gagal: "+(e&&e.message||e);ok.disabled=false})}}
+ ok.onclick=function(){var a=nm.value.trim(),b=kl.value.trim(),c=km.value,p=normPhone(ph.value);if(!a||!b||!c){er.textContent="Lengkapi nama, kelas, dan jabatan.";return}if(!p){er.textContent="Isi nomor WhatsApp yang valid (mis. 0812xxxxxxx).";return}ok.disabled=true;
+  setDoc(doc(fdb,"members",myEmail),{nama:a,kelas:b,jabatan:c,phone:p}).then(closeModal).catch(function(e){er.textContent="Gagal: "+(e&&e.message||e);ok.disabled=false})}}
+function openPhone(){var sh=$("sheet");sh.textContent="";$("modal").className="modal";
+ el("h3","","Nomor WhatsApp",sh).style.margin="0 0 6px";
+ el("p","mu","Wajib diisi. Dipakai untuk menerima laporan keterlambatan dan hasil pengajuan izin.",sh);
+ var i=el("input","",null,sh);i.type="tel";i.placeholder="0812xxxxxxx";i.maxLength=16;
+ var er=el("div","late","",sh),ok=el("button","btn","Simpan",sh);ok.style.width="100%";
+ ok.onclick=function(){var p=normPhone(i.value);if(!p){er.textContent="Nomor tidak valid. Contoh: 0812xxxxxxx";return}ok.disabled=true;
+  setDoc(doc(fdb,"members",myEmail),{phone:p},{merge:true}).then(closeModal).catch(function(e){er.textContent="Gagal: "+(e&&e.message||e);ok.disabled=false})}}
 function openIzin(){
  if(needName())return;var sh=$("sheet");sh.textContent="";$("modal").className="modal";var sel="Izin";
  el("h3","","Ajukan izin",sh).style.margin="0 0 12px";
@@ -372,32 +456,33 @@ function holdEnd(){clearTimeout(holdT);holdT=null;dl.classList.remove("hold")}
 dl.onpointerdown=function(){if(dl.disabled)return;dl.classList.add("hold");holdT=setTimeout(function(){holdT=null;dl.classList.remove("hold");if(navigator.vibrate)navigator.vibrate(40);openCheck(dl.dataset.mode)},900)};
 dl.onpointerup=dl.onpointerleave=dl.onpointercancel=holdEnd;dl.oncontextmenu=function(e){e.preventDefault()};
 dl.onkeydown=function(e){if((e.key==="Enter"||e.key===" ")&&!dl.disabled){e.preventDefault();openCheck(dl.dataset.mode)}};
-$("bizin").onclick=openIzin;
+$("bizin").onclick=openIzin;$("prof").onclick=function(){if(profile&&!profile.phone)openPhone()};
 function setTab(n){tab=n;["t1","t2","t3","t4"].forEach(function(id,i){$(id).className=(i+1===n?"on ":"")+(i>0&&!isAdmin?"hide":"")});render()}
 $("t1").onclick=function(){setTab(1)};$("t2").onclick=function(){setTab(2)};$("t3").onclick=function(){setTab(3)};$("t4").onclick=function(){setTab(4)};
 function askPerms(){
  var miss=[],gp=new Promise(function(r){if(!navigator.geolocation){miss.push("lokasi");return r()}navigator.geolocation.getCurrentPosition(function(){r()},function(){miss.push("lokasi");r()},{enableHighAccuracy:true,timeout:20000})});
  return gp.then(function(){return new Promise(function(r){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){miss.push("kamera");return r()}navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false}).then(function(s){s.getTracks().forEach(function(t){t.stop()});r()}).catch(function(){miss.push("kamera");r()})})}).then(function(){var b=$("perm");if(miss.length){$("permtxt").textContent="Akses "+miss.join(" dan ")+" belum diizinkan, jadi absen belum bisa dilakukan. Ketuk Izinkan sekarang. Jika tidak muncul, buka pengaturan situs di browser dan ubah izin menjadi Izinkan.";b.className="permbox"}else b.className="permbox hide"})}
 $("permbtn").onclick=function(){askPerms()};
-function conv(x){return {scheme:x.scheme,in:x.masuk||null,out:x.pulang||null,note:x.note||""}}
+function conv(x){return {scheme:x.scheme,in:x.masuk||null,out:x.pulang||null,note:x.note||"",approval:x.approval||null}}
 function stop(){unsubs.forEach(function(f){f()});unsubs=[];mine={};atts=[];members=[];profile=null;profAsked=false;adminList=[];adminStarted=false}
 function showLogin(){stop();$("msg").className="hide";$("app").className="hide";$("login").className="loginbox";$("loginlogo").src=document.querySelector("#app .logo").src}
 function authErr(e){var c=e&&e.code||"";return c.indexOf("invalid-credential")>=0||c.indexOf("wrong-password")>=0||c.indexOf("user-not-found")>=0?"Nama pengguna/email atau kata sandi salah.":c.indexOf("too-many")>=0?"Terlalu banyak percobaan. Coba lagi nanti.":c.indexOf("network")>=0?"Tidak ada koneksi internet.":c.indexOf("email-already")>=0?"Nama ini sudah terdaftar. Silakan masuk.":c.indexOf("weak-password")>=0?"Kata sandi terlalu lemah (minimal 6 karakter).":c.indexOf("invalid-email")>=0?"Format nama pengguna/email tidak valid.":"Gagal masuk: "+(c||e.message)}
-var regMode=false,registering=false,profAsked=false,baseAdmin=false,adminStarted=false,adminList=[];
-function setMode(r){regMode=r;$("regf").className=r?"":"hide";$("em").className=r?"hide":"";$("pw2").className=r?"":"hide";$("rkode").className=r?"":"hide";$("lbtn").textContent=r?"Daftar & masuk":"Masuk";$("lreset").className=r?"link hide":"link";$("ltoggle").textContent=r?"Sudah punya akun? Masuk":"Belum punya akun? Daftar di sini";$("pw").autocomplete=r?"new-password":"current-password";$("lerr").textContent=""}
+var regMode=false,registering=false,profAsked=false,baseAdmin=false,adminStarted=false,adminList=[],regEmail=false;
+function setMode(r){regMode=r;$("regf").className=r?"":"hide";$("em").className=(r&&!regEmail)?"hide":"";$("em").placeholder=r?"Email aktif":"Nama pengguna atau email";$("pw2").className=r?"":"hide";$("rkode").className=r?"":"hide";$("lbtn").textContent=r?"Daftar & masuk":"Masuk";$("lreset").className=r?"link hide":"link";$("ltoggle").textContent=r?"Sudah punya akun? Masuk":"Belum punya akun? Daftar di sini";$("pw").autocomplete=r?"new-password":"current-password";$("mhint").textContent=regEmail?"Pakai email: lupa kata sandi bisa direset sendiri lewat email.":"Tanpa email: masuk dengan nama pengguna. Lupa kata sandi? Hubungi admin.";$("uhint").style.display=regEmail?"none":"";$("lerr").textContent=""}
+Array.prototype.forEach.call(document.querySelectorAll("#rmode .chip"),function(c){c.onclick=function(){regEmail=c.dataset.m==="e";Array.prototype.forEach.call(document.querySelectorAll("#rmode .chip"),function(x){x.className="chip"+(x===c?" on":"")});setMode(true)}});
 $("ltoggle").onclick=function(){setMode(!regMode)};
 $("rnm").oninput=function(){var u=slug(this.value);$("uhint").textContent=u?"Nama pengguna untuk masuk: "+u:""};
 $("lbtn").onclick=function(){var b=$("lbtn"),pw=$("pw").value;$("lerr").textContent="";
  if(!regMode){var em0=toEmail($("em").value);if(!em0){$("lerr").textContent="Isi nama pengguna atau email.";return}
   b.disabled=true;signInWithEmailAndPassword(auth,em0,pw).catch(function(e){$("lerr").textContent=authErr(e)}).finally(function(){b.disabled=false});return}
- var nm=$("rnm").value.trim(),kl=$("rkl").value.trim(),km=$("rkm").value,em=toEmail(nm);
- var m=!nm?"Isi nama lengkap.":!em?"Nama lengkap tidak valid.":!kl?"Isi kelas.":!km?"Pilih jabatan.":!/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(em)?"Nama lengkap tidak valid.":pw.length<6?"Kata sandi minimal 6 karakter.":pw!==$("pw2").value?"Kata sandi tidak sama.":"";
+ var nm=$("rnm").value.trim(),kl=$("rkl").value.trim(),km=$("rkm").value,ph=normPhone($("rph").value),em=regEmail?toEmail($("em").value):toEmail(nm);
+ var m=!nm?"Isi nama lengkap.":!kl?"Isi kelas.":!km?"Pilih jabatan.":!ph?"Isi nomor WhatsApp yang valid (mis. 0812xxxxxxx).":regEmail&&(em.indexOf("@")<0||isUserEmail(em))?"Isi email yang valid.":!em||!/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(em)?(regEmail?"Email tidak valid.":"Nama lengkap tidak valid."):pw.length<6?"Kata sandi minimal 6 karakter.":pw!==$("pw2").value?"Kata sandi tidak sama.":"";
  if(m){$("lerr").textContent=m;return}
  b.disabled=true;registering=true;
  var kode=$("rkode").value.trim().toLowerCase();
  createUserWithEmailAndPassword(auth,em,pw).then(function(){if(!kode)return;
   return setDoc(doc(fdb,"admins",em),{kode:kode}).catch(function(){return deleteUser(auth.currentUser).catch(function(){}).then(function(){throw {code:"bad-kode"}})})
- }).then(function(){return getDoc(doc(fdb,"members",em)).then(function(s){if(!s.exists())return setDoc(doc(fdb,"members",em),{nama:nm,kelas:kl,jabatan:km})})}).then(function(){registering=false}).catch(function(e){registering=false;
+ }).then(function(){var r=doc(fdb,"members",em);return getDoc(r).then(function(s){if(!s.exists())return setDoc(r,{nama:nm,kelas:kl,jabatan:km,phone:ph});if(!s.data().phone)return setDoc(r,{phone:ph},{merge:true})})}).then(function(){registering=false}).catch(function(e){registering=false;
   if(e&&e.code==="bad-kode"){$("lerr").textContent="Kode referal salah. Pendaftaran dibatalkan, silakan coba lagi.";return}
   if(auth.currentUser){alert("Akun dibuat, tetapi data anggota gagal disimpan. Lengkapi data pada layar berikut.");openProfile()}else $("lerr").textContent=authErr(e)}).finally(function(){b.disabled=false})};
 $("pw").onkeydown=function(e){if(e.key==="Enter")$("lbtn").click()};
@@ -406,7 +491,7 @@ $("logout").onclick=function(){signOut(auth)};
 function err(e){$("status").textContent="Gagal memuat data: "+(e&&e.code||e)}
 function startAdmin(){if(adminStarted)return;adminStarted=true;
  unsubs.push(onSnapshot(collection(fdb,"members"),function(q){var a=[];q.forEach(function(d){a.push(Object.assign({email:d.id},d.data()))});a.sort(function(x,y){return (x.nama||"").localeCompare(y.nama||"")});members=a;if(tab===2)render();if(tab===4)fillMem()},err));
- unsubs.push(onSnapshot(collection(fdb,"attendance"),function(q){var a=[];q.forEach(function(d){var x=d.data();a.push({uid:x.uid,email:x.email||"",date:x.date,name:x.name||"Tanpa nama",kelas:x.kelas||"-",komisi:x.komisi||"-",jabatan:x.jabatan||"",rec:conv(x)})});atts=a;if(tab===2)render()},err));
+ unsubs.push(onSnapshot(collection(fdb,"attendance"),function(q){var a=[];q.forEach(function(d){var x=d.data();a.push({id:d.id,uid:x.uid,email:x.email||"",date:x.date,name:x.name||"Tanpa nama",kelas:x.kelas||"-",komisi:x.komisi||"-",jabatan:x.jabatan||"",rec:conv(x)})});atts=a;if(tab===2)render()},err));
  unsubs.push(onSnapshot(collection(fdb,"admins"),function(q){var a=[];q.forEach(function(d){a.push(d.id)});adminList=a.sort();if(tab===4)fillMem()},err))}
 onAuthStateChanged(auth,function(u){
  stop();if(!u){showLogin();return}
@@ -414,7 +499,7 @@ onAuthStateChanged(auth,function(u){
  $("login").className="loginbox hide";$("msg").className="hide";$("app").className="";
  if(!isAdmin&&tab!==1)tab=1;updateProf();
  unsubs.push(onSnapshot(doc(fdb,"config","office"),function(s){if(s.exists()){cfg=Object.assign(cfg,s.data());render()}},err));
- unsubs.push(onSnapshot(doc(fdb,"members",myEmail),function(s){profile=s.exists()?s.data():null;updateProf();render();if(!profile&&!isAdmin&&!registering&&!profAsked){profAsked=true;openProfile()}},err));
+ unsubs.push(onSnapshot(doc(fdb,"members",myEmail),function(s){profile=s.exists()?s.data():null;updateProf();render();if(!registering&&!profAsked){if(!profile&&!isAdmin){profAsked=true;openProfile()}else if(profile&&!profile.phone){profAsked=true;openPhone()}}},err));
  unsubs.push(onSnapshot(query(collection(fdb,"attendance"),where("uid","==",uid)),function(q){var m={};q.forEach(function(d){var x=d.data();m[x.date]=conv(x)});mine=m;render()},err));
  unsubs.push(onSnapshot(doc(fdb,"admins",myEmail),function(s2){isAdmin=baseAdmin||s2.exists();if(isAdmin)startAdmin();updateProf();setTab(tab)},function(){}));
  if(isAdmin)startAdmin();
