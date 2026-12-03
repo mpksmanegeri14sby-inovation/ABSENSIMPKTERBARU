@@ -148,7 +148,7 @@ const firebaseConfig={apiKey:"AIzaSyC_QZGyImQdZQ0uCfd_r4pn1URfgTE2SLA",authDomai
 const ADMINS=["vius3204@gmail.com"];
 const USER_DOMAIN="absensi.mpk14.id"; // nama pengguna diubah menjadi nama.pengguna@absensi.mpk14.id di Firebase Authentication
 const SHEET_URL="https://script.google.com/macros/s/AKfycbxhIEk_QOokMXvMdfhV1IEN19h_cHxhjEDJeUbVD_zlbCBnAWwKeFE3CsXWJ2VBepSXaw/exec"; // URL Web App Google Apps Script (lihat Code.gs). Kosongkan untuk menonaktifkan fitur Spreadsheet.
-const WA_URL=""; // URL Web App relay WhatsApp otomatis (lihat wa-relay.gs). Kosong = kirim manual lewat tombol WhatsApp.
+const WA_URL="https://script.google.com/macros/s/AKfycbzufoqN6aRb4jY8CYmdhS7_dQvui0k6-2Pxx0QE-nyMyMQUaIyKBq869oPRYZ27pD7r/exec"; // URL Web App relay WhatsApp otomatis (lihat wa-relay.gs). Kosong = kirim manual lewat tombol WhatsApp.
 const fapp=initializeApp(firebaseConfig),auth=getAuth(fapp),fdb=getFirestore(fapp);
 (function(){
 var JAB=[["Ketua MPK","KM"],["Wakil Ketua MPK","WK"],["Sekretaris 1 MPK","S1"],["Sekretaris 2 MPK","S2"],["Bendahara 1 MPK","B1"],["Bendahara 2 MPK","B2"],["Komisi A","A"],["Komisi B","B"],["Komisi C","C"],["Komisi D","D"],["Komisi E","E"]];
