@@ -105,9 +105,10 @@ textarea{width:100%;min-height:92px;padding:12px;border:1px solid var(--line);bo
  <h1>Absensi Digital</h1><p class="mu" style="margin:0 0 16px">Majelis Perwakilan Kelas · SMA Negeri 14 Surabaya</p>
  <div id="regf" class="hide">
   <input id="rnm" placeholder="Nama lengkap" maxlength="40" autocomplete="name">
+  <div id="uhint" class="mu" style="margin:-2px 0 8px;min-height:20px"></div>
   <input id="rkl" placeholder="Kelas (mis. XI-3)" maxlength="10"><select id="rkm"><option value="">Jabatan</option></select>
  </div>
- <input id="em" type="email" placeholder="Email" autocomplete="username">
+ <input id="em" type="text" placeholder="Nama pengguna atau email" autocomplete="username" autocapitalize="none" spellcheck="false">
  <input id="pw" type="password" placeholder="Kata sandi" autocomplete="current-password">
  <input id="pw2" class="hide" type="password" placeholder="Ulangi kata sandi" autocomplete="new-password">
  <input id="rkode" class="hide" placeholder="Kode referal (opsional)" autocomplete="off" autocapitalize="none" spellcheck="false">
@@ -136,9 +137,10 @@ textarea{width:100%;min-height:92px;padding:12px;border:1px solid var(--line);bo
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,deleteUser,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,doc,setDoc,deleteDoc,collection,query,where,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,doc,getDoc,setDoc,deleteDoc,collection,query,where,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyC_QZGyImQdZQ0uCfd_r4pn1URfgTE2SLA",authDomain:"absensi-digital-mpk.firebaseapp.com",projectId:"absensi-digital-mpk",storageBucket:"absensi-digital-mpk.firebasestorage.app",messagingSenderId:"884515196579",appId:"1:884515196579:web:667561a528d071aecb7916"};
 const ADMINS=["vius3204@gmail.com"];
+const USER_DOMAIN="absensi.mpk14.id"; // nama pengguna diubah menjadi nama.pengguna@absensi.mpk14.id di Firebase Authentication
 const SHEET_URL="https://script.google.com/macros/s/AKfycbxhIEk_QOokMXvMdfhV1IEN19h_cHxhjEDJeUbVD_zlbCBnAWwKeFE3CsXWJ2VBepSXaw/exec"; // URL Web App Google Apps Script (lihat Code.gs). Kosongkan untuk menonaktifkan fitur Spreadsheet.
 const fapp=initializeApp(firebaseConfig),auth=getAuth(fapp),fdb=getFirestore(fapp);
 (function(){
@@ -148,6 +150,11 @@ function jabCode(o){var j=jab(o);for(var i=0;i<JAB.length;i++)if(JAB[i][0]===j)r
 function jabFill(sel,ph){sel.textContent="";if(ph!=null){var o0=document.createElement("option");o0.value="";o0.textContent=ph;sel.appendChild(o0)}JAB.forEach(function(j){var o=document.createElement("option");o.value=j[0];o.textContent=j[0];sel.appendChild(o)})}
 function jabParse(t){t=(t||"").trim();if(/^[a-e]$/i.test(t))return "Komisi "+t.toUpperCase();for(var i=0;i<JAB.length;i++)if(JAB[i][0].toLowerCase()===t.toLowerCase())return JAB[i][0];return ""}
 jabFill(document.getElementById("rkm"),"Jabatan");
+/* ---- nama pengguna <-> email ---- */
+function slug(s){return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,".").replace(/^\.+|\.+$/g,"")}
+function toEmail(s){s=(s||"").trim().toLowerCase();if(s.indexOf("@")>=0)return s;var u=slug(s);return u?u+"@"+USER_DOMAIN:""}
+function isUserEmail(e){return (e||"").slice(-(USER_DOMAIN.length+1))==="@"+USER_DOMAIN}
+function who(e){return isUserEmail(e)?e.slice(0,-(USER_DOMAIN.length+1)):e}
 var cfg={start:"08:00",radius:150,lat:null,lng:null},mine={},atts=[],members=[],profile=null,myEmail="",memList=null,mf={},isAdmin=false,tab=1,uid=null,adminMonth="",unsubs=[];
 var downloads={save:function(o){var d=o.data;if(/\.csv$/.test(o.filename))d="\ufeff"+d;var b=new Blob([d]),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=o.filename;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);return Promise.resolve()}};
 var $=function(i){return document.getElementById(i)};
@@ -187,7 +194,7 @@ function render(){
  var k=dkey(new Date()),r=mine[k],mode=!r?"in":"done",dl=$("dial"),st=$("status");
  dl.dataset.mode=mode;dl.disabled=mode==="done"||(!profile&&!isAdmin);
  var L=mode==="in"?["Hadir","tahan untuk absen"]:[r.in?"Sudah hadir":"Tercatat",r.in?"sampai besok":r.scheme];
- if(!profile&&!isAdmin)L=["Terkunci","email belum terdaftar"];$("l1").textContent=L[0];$("l2").textContent=L[1];
+ if(!profile&&!isAdmin)L=["Terkunci","akun belum terdaftar"];$("l1").textContent=L[0];$("l2").textContent=L[1];
  if(!r){st.textContent="Belum absen";st.className="pill"}else if(r.in){var lt=late(r.in.t);st.textContent=(lt?"Terlambat ":"Tepat waktu ")+hm(r.in.t);st.className="pill "+(lt?"bad":"ok")}else{st.textContent=r.scheme;st.className="pill"}
  $("bizin").disabled=!!r;
  stats();var v=$("view");v.textContent="";
@@ -254,31 +261,31 @@ function exportCsv(){
   L.push([a.date,a.name,a.kelas,jab(a),x.scheme,hm(i.t),i.dist==null?"":i.dist,i.lat||"",i.lng||"",x.note||""])});
  var csv=L.map(function(r){return r.map(function(c){c=String(c);if(/^[=+\-@]/.test(c))c="'"+c;return '"'+c.replace(/"/g,'""')+'"'}).join(",")}).join("\n");
  downloads.save({filename:"absensi-"+adminMonth+".csv",data:csv}).catch(function(){})}
-function normMember(em,nm,kl,km){em=(em||"").trim().toLowerCase();nm=(nm||"").trim();kl=(kl||"").trim();km=jabParse(km);
- if(!/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(em))return "Email tidak valid: "+em;if(!nm||nm.length>40)return "Nama harus 1-40 huruf: "+em;if(!kl||kl.length>10)return "Kelas harus 1-10 karakter: "+em;if(!km)return "Jabatan tidak dikenali: "+em;
+function normMember(em,nm,kl,km){var raw=(em||"").trim();em=toEmail(raw);nm=(nm||"").trim();kl=(kl||"").trim();km=jabParse(km);
+ if(!/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(em))return "Nama pengguna/email tidak valid: "+raw;if(!nm||nm.length>40)return "Nama harus 1-40 huruf: "+raw;if(!kl||kl.length>10)return "Kelas harus 1-10 karakter: "+raw;if(!km)return "Jabatan tidak dikenali: "+raw;
  return {email:em,data:{nama:nm,kelas:kl,jabatan:km}}}
 function fillMem(){fillMem0();if(!memList)return;
  el("h3","","Admin ("+(ADMINS.length+adminList.length)+")",memList).style.cssText="font:700 16px Unbounded,sans-serif;margin:20px 0 10px";
  ADMINS.concat(adminList.filter(function(e){return ADMINS.indexOf(e)<0})).forEach(function(email){var t=el("div","tk",null,memList),x=el("div","m",null,t);t.style.gridTemplateColumns="1fr auto";t.style.paddingLeft="16px";
-  el("strong","",email,x);x.appendChild(document.createTextNode(ADMINS.indexOf(email)>=0?"Admin utama":"Admin lewat kode referal"));
-  if(ADMINS.indexOf(email)<0){var r=el("button","btn g","Cabut",t);r.style.cssText="padding:8px 12px;margin:0;font-size:13px;color:var(--bad)";r.onclick=function(){if(confirm("Cabut akses admin "+email+"?"))deleteDoc(doc(fdb,"admins",email)).catch(function(e){alert("Gagal: "+(e&&e.message||e))})}}})}
+  el("strong","",who(email),x);x.appendChild(document.createTextNode(ADMINS.indexOf(email)>=0?"Admin utama":"Admin lewat kode referal"));
+  if(ADMINS.indexOf(email)<0){var r=el("button","btn g","Cabut",t);r.style.cssText="padding:8px 12px;margin:0;font-size:13px;color:var(--bad)";r.onclick=function(){if(confirm("Cabut akses admin "+who(email)+"?"))deleteDoc(doc(fdb,"admins",email)).catch(function(e){alert("Gagal: "+(e&&e.message||e))})}}})}
 function fillMem0(){if(!memList)return;memList.textContent="";
  if(!members.length){el("p","mu","Belum ada anggota.",memList);return}
  members.forEach(function(m){var t=el("div","tk",null,memList),d=el("div","d",null,t);el("b","",jabCode(m),d);el("span","","Jabatan",d);
-  var x=el("div","m",null,t);el("strong","",m.nama,x);x.appendChild(document.createTextNode(jab(m)+" · Kelas "+m.kelas+" · "+m.email));
-  var b=el("div","",null,t),e=el("button","btn g","Ubah",b);e.style.cssText="padding:8px 12px;margin:0 0 6px;font-size:13px";e.onclick=function(){mf.em.value=m.email;mf.nm.value=m.nama;mf.kl.value=m.kelas;mf.km.value=jab(m)==="-"?"":jab(m);mf.em.scrollIntoView({block:"center"})};
+  var x=el("div","m",null,t);el("strong","",m.nama,x);x.appendChild(document.createTextNode(jab(m)+" · Kelas "+m.kelas+" · "+who(m.email)));
+  var b=el("div","",null,t),e=el("button","btn g","Ubah",b);e.style.cssText="padding:8px 12px;margin:0 0 6px;font-size:13px";e.onclick=function(){mf.em.value=who(m.email);mf.nm.value=m.nama;mf.kl.value=m.kelas;mf.km.value=jab(m)==="-"?"":jab(m);mf.em.scrollIntoView({block:"center"})};
   var r=el("button","btn g","Hapus",b);r.style.cssText="padding:8px 12px;margin:0;font-size:13px;color:var(--bad)";r.onclick=function(){if(confirm("Hapus "+m.nama+" dari daftar?"))deleteDoc(doc(fdb,"members",m.email)).catch(function(e){alert("Gagal: "+(e&&e.message||e))})}})}
 function renderMembers(v){
- el("p","mu","Anggota mendaftar sendiri lewat halaman login. Gunakan tab ini untuk memeriksa, mengoreksi, menambah, atau menghapus data.",v);
- mf.em=el("input","",null,v);mf.em.type="email";mf.em.placeholder="Email";
+ el("p","mu","Anggota bisa mendaftar sendiri di halaman login, atau Anda daftarkan lebih dulu di sini. Anggota masuk memakai nama pengguna (nama lengkap yang diketik apa adanya sudah cukup, mis. Budi Santoso) atau email.",v);
+ mf.em=el("input","",null,v);mf.em.placeholder="Nama pengguna atau email";mf.em.autocapitalize="none";
  mf.nm=el("input","",null,v);mf.nm.placeholder="Nama lengkap";mf.nm.maxLength=40;
  var r=el("div","row",null,v);mf.kl=el("input","",null,r);mf.kl.placeholder="Kelas (mis. XI-3)";mf.kl.maxLength=10;
  mf.km=el("select","",null,v);jabFill(mf.km);
- var s=el("button","btn","Simpan anggota",v);s.onclick=function(){var n=normMember(mf.em.value,mf.nm.value,mf.kl.value,mf.km.value);if(typeof n==="string")return alert(n);
+ var s=el("button","btn","Simpan anggota",v);s.onclick=function(){var n=normMember(mf.em.value||mf.nm.value,mf.nm.value,mf.kl.value,mf.km.value);if(typeof n==="string")return alert(n);
   setDoc(doc(fdb,"members",n.email),n.data).then(function(){mf.em.value=mf.nm.value=mf.kl.value=""}).catch(function(e){alert("Gagal: "+(e&&e.message||e))})};
- el("p","mu","Impor banyak sekaligus. Satu baris per anggota: email, nama lengkap, kelas, jabatan (mis. Ketua MPK, Bendahara 1 MPK, atau Komisi A; untuk komisi boleh cukup huruf A-E).",v).style.marginTop="16px";
- var ta=el("textarea","",null,v);ta.placeholder="budi@gmail.com, Budi Santoso, XI-3, Ketua MPK";
- var ib=el("button","btn g","Impor daftar",v);ib.onclick=function(){var bad=[],ok=[];ta.value.split("\n").forEach(function(l){if(!l.trim())return;var p=l.split(/[,;\t]/),n=normMember(p[0],p[1],p[2],p[3]);if(typeof n==="string")bad.push(n);else ok.push(n)});
+ el("p","mu","Impor banyak sekaligus, satu baris per anggota. Format lengkap: nama pengguna/email, nama lengkap, kelas, jabatan. Jika cukup dari nama lengkap: nama lengkap, kelas, jabatan (nama pengguna dibuat otomatis dari nama). Jabatan: Ketua MPK, Wakil Ketua MPK, Sekretaris 1 MPK, Sekretaris 2 MPK, Bendahara 1 MPK, Bendahara 2 MPK, atau Komisi A-E (untuk komisi cukup huruf A-E).",v).style.marginTop="16px";
+ var ta=el("textarea","",null,v);ta.placeholder="Budi Santoso, XI-3, Ketua MPK\nSiti Aminah, X-2, A";
+ var ib=el("button","btn g","Impor daftar",v);ib.onclick=function(){var bad=[],ok=[];ta.value.split("\n").forEach(function(l){if(!l.trim())return;var p=l.split(/[,;\t]/).map(function(x){return x.trim()});if(p.length===3)p=[p[0],p[0],p[1],p[2]];var n=normMember(p[0],p[1],p[2],p[3]);if(typeof n==="string")bad.push(n);else ok.push(n)});
   if(bad.length)return alert("Perbaiki dulu:\n"+bad.slice(0,6).join("\n"));if(!ok.length)return;
   Promise.all(ok.map(function(n){return setDoc(doc(fdb,"members",n.email),n.data)})).then(function(){ta.value="";alert(ok.length+" anggota disimpan.")}).catch(function(e){alert("Gagal: "+(e&&e.message||e))})};
  el("h3","","Daftar anggota ("+members.length+")",v).style.cssText="font:700 16px Unbounded,sans-serif;margin:20px 0 10px";
@@ -305,11 +312,11 @@ function save(rec){var name=profile?profile.nama:$("name").value.trim(),date=dke
  var p={uid:uid,email:myEmail,date:date,name:name,kelas:profile?profile.kelas:"-",jabatan:profile?jab(profile):"-",scheme:rec.scheme,updatedAt:serverTimestamp()};
  if(rec.in)p.masuk=rec.in;if(rec.out)p.pulang=rec.out;if(rec.note)p.note=rec.note;
  return setDoc(doc(fdb,"attendance",uid+"_"+date),p).then(function(){pushSheet({email:myEmail,date:date,name:name,kelas:p.kelas,jabatan:p.jabatan,rec:rec})})}
-function needName(){if(!profile&&!isAdmin){alert("Email Anda belum terdaftar di Daftar Anggota. Hubungi admin.");return true}if(!$("name").value.trim()){alert("Isi nama lengkap dulu.");$("name").focus();return true}}
+function needName(){if(!profile&&!isAdmin){alert("Akun Anda belum terdaftar di Daftar Anggota. Hubungi admin.");return true}if(!$("name").value.trim()){alert("Isi nama lengkap dulu.");$("name").focus();return true}}
 function updateProf(){var n=$("name"),p=$("prof");p.style.color="";
  if(profile){n.value=profile.nama;n.readOnly=true;p.textContent="Kelas "+profile.kelas+" · "+jab(profile)}
  else if(isAdmin){n.readOnly=false;p.textContent="Anda admin dan belum ada di Daftar Anggota. Tambahkan diri Anda di tab Anggota, atau isi nama manual."}
- else{n.readOnly=true;n.value="";p.textContent="Email "+myEmail+" belum terdaftar di Daftar Anggota. Hubungi admin.";p.style.color="var(--bad)"}}
+ else{n.readOnly=true;n.value="";p.textContent="Akun "+who(myEmail)+" belum terdaftar di Daftar Anggota. Hubungi admin.";p.style.color="var(--bad)"}}
 /* ---- modal absen dengan selfie + GPS ---- */
 var stream=null;
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a");if(a&&a.href.indexOf("data:image/")===0){e.preventDefault();var sh=$("sheet");sh.textContent="";$("modal").className="modal";var i=el("img","",null,sh);i.src=a.href;i.alt="selfie";i.style.cssText="width:100%;max-width:360px;display:block;margin:0 auto 12px;border-radius:18px";var c=el("button","btn g","Tutup",sh);c.onclick=closeModal}});
@@ -345,7 +352,7 @@ function openCheck(kind){
 }
 function openProfile(){var sh=$("sheet");sh.textContent="";$("modal").className="modal";
  el("h3","","Lengkapi data anggota",sh).style.margin="0 0 6px";
- el("p","mu","Email "+myEmail+" belum terdaftar sebagai anggota. Isi data berikut sekali saja.",sh);
+ el("p","mu","Akun "+who(myEmail)+" belum terdaftar sebagai anggota. Isi data berikut sekali saja.",sh);
  var nm=el("input","",null,sh);nm.placeholder="Nama lengkap";nm.maxLength=40;
  var r=el("div","row",null,sh),kl=el("input","",null,r);kl.placeholder="Kelas (mis. XI-3)";kl.maxLength=10;
  var km=el("select","",null,sh);jabFill(km,"Jabatan");
@@ -375,24 +382,26 @@ $("permbtn").onclick=function(){askPerms()};
 function conv(x){return {scheme:x.scheme,in:x.masuk||null,out:x.pulang||null,note:x.note||""}}
 function stop(){unsubs.forEach(function(f){f()});unsubs=[];mine={};atts=[];members=[];profile=null;profAsked=false;adminList=[];adminStarted=false}
 function showLogin(){stop();$("msg").className="hide";$("app").className="hide";$("login").className="loginbox";$("loginlogo").src=document.querySelector("#app .logo").src}
-function authErr(e){var c=e&&e.code||"";return c.indexOf("invalid-credential")>=0||c.indexOf("wrong-password")>=0||c.indexOf("user-not-found")>=0?"Email atau kata sandi salah.":c.indexOf("too-many")>=0?"Terlalu banyak percobaan. Coba lagi nanti.":c.indexOf("network")>=0?"Tidak ada koneksi internet.":c.indexOf("email-already")>=0?"Email sudah terdaftar. Silakan masuk.":c.indexOf("weak-password")>=0?"Kata sandi terlalu lemah (minimal 6 karakter).":c.indexOf("invalid-email")>=0?"Format email tidak valid.":"Gagal masuk: "+(c||e.message)}
+function authErr(e){var c=e&&e.code||"";return c.indexOf("invalid-credential")>=0||c.indexOf("wrong-password")>=0||c.indexOf("user-not-found")>=0?"Nama pengguna/email atau kata sandi salah.":c.indexOf("too-many")>=0?"Terlalu banyak percobaan. Coba lagi nanti.":c.indexOf("network")>=0?"Tidak ada koneksi internet.":c.indexOf("email-already")>=0?"Nama ini sudah terdaftar. Silakan masuk.":c.indexOf("weak-password")>=0?"Kata sandi terlalu lemah (minimal 6 karakter).":c.indexOf("invalid-email")>=0?"Format nama pengguna/email tidak valid.":"Gagal masuk: "+(c||e.message)}
 var regMode=false,registering=false,profAsked=false,baseAdmin=false,adminStarted=false,adminList=[];
-function setMode(r){regMode=r;$("regf").className=r?"":"hide";$("pw2").className=r?"":"hide";$("rkode").className=r?"":"hide";$("lbtn").textContent=r?"Daftar & masuk":"Masuk";$("lreset").className=r?"link hide":"link";$("ltoggle").textContent=r?"Sudah punya akun? Masuk":"Belum punya akun? Daftar di sini";$("pw").autocomplete=r?"new-password":"current-password";$("lerr").textContent=""}
+function setMode(r){regMode=r;$("regf").className=r?"":"hide";$("em").className=r?"hide":"";$("pw2").className=r?"":"hide";$("rkode").className=r?"":"hide";$("lbtn").textContent=r?"Daftar & masuk":"Masuk";$("lreset").className=r?"link hide":"link";$("ltoggle").textContent=r?"Sudah punya akun? Masuk":"Belum punya akun? Daftar di sini";$("pw").autocomplete=r?"new-password":"current-password";$("lerr").textContent=""}
 $("ltoggle").onclick=function(){setMode(!regMode)};
-$("lbtn").onclick=function(){var b=$("lbtn"),em=$("em").value.trim().toLowerCase(),pw=$("pw").value;$("lerr").textContent="";
- if(!regMode){b.disabled=true;signInWithEmailAndPassword(auth,em,pw).catch(function(e){$("lerr").textContent=authErr(e)}).finally(function(){b.disabled=false});return}
- var nm=$("rnm").value.trim(),kl=$("rkl").value.trim(),km=$("rkm").value;
- var m=!nm?"Isi nama lengkap.":!kl?"Isi kelas.":!km?"Pilih jabatan.":!/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(em)?"Email tidak valid.":pw.length<6?"Kata sandi minimal 6 karakter.":pw!==$("pw2").value?"Kata sandi tidak sama.":"";
+$("rnm").oninput=function(){var u=slug(this.value);$("uhint").textContent=u?"Nama pengguna untuk masuk: "+u:""};
+$("lbtn").onclick=function(){var b=$("lbtn"),pw=$("pw").value;$("lerr").textContent="";
+ if(!regMode){var em0=toEmail($("em").value);if(!em0){$("lerr").textContent="Isi nama pengguna atau email.";return}
+  b.disabled=true;signInWithEmailAndPassword(auth,em0,pw).catch(function(e){$("lerr").textContent=authErr(e)}).finally(function(){b.disabled=false});return}
+ var nm=$("rnm").value.trim(),kl=$("rkl").value.trim(),km=$("rkm").value,em=toEmail(nm);
+ var m=!nm?"Isi nama lengkap.":!em?"Nama lengkap tidak valid.":!kl?"Isi kelas.":!km?"Pilih jabatan.":!/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(em)?"Nama lengkap tidak valid.":pw.length<6?"Kata sandi minimal 6 karakter.":pw!==$("pw2").value?"Kata sandi tidak sama.":"";
  if(m){$("lerr").textContent=m;return}
  b.disabled=true;registering=true;
  var kode=$("rkode").value.trim().toLowerCase();
  createUserWithEmailAndPassword(auth,em,pw).then(function(){if(!kode)return;
   return setDoc(doc(fdb,"admins",em),{kode:kode}).catch(function(){return deleteUser(auth.currentUser).catch(function(){}).then(function(){throw {code:"bad-kode"}})})
- }).then(function(){return setDoc(doc(fdb,"members",em),{nama:nm,kelas:kl,jabatan:km})}).then(function(){registering=false}).catch(function(e){registering=false;
+ }).then(function(){return getDoc(doc(fdb,"members",em)).then(function(s){if(!s.exists())return setDoc(doc(fdb,"members",em),{nama:nm,kelas:kl,jabatan:km})})}).then(function(){registering=false}).catch(function(e){registering=false;
   if(e&&e.code==="bad-kode"){$("lerr").textContent="Kode referal salah. Pendaftaran dibatalkan, silakan coba lagi.";return}
   if(auth.currentUser){alert("Akun dibuat, tetapi data anggota gagal disimpan. Lengkapi data pada layar berikut.");openProfile()}else $("lerr").textContent=authErr(e)}).finally(function(){b.disabled=false})};
 $("pw").onkeydown=function(e){if(e.key==="Enter")$("lbtn").click()};
-$("lreset").onclick=function(){var m=$("em").value.trim();if(!m){$("lerr").textContent="Isi email dulu, lalu tekan Lupa kata sandi.";return}sendPasswordResetEmail(auth,m).then(function(){$("lerr").textContent="Tautan reset dikirim ke email Anda."}).catch(function(e){$("lerr").textContent=authErr(e)})};
+$("lreset").onclick=function(){var m=$("em").value.trim();if(m.indexOf("@")<0||isUserEmail(m.toLowerCase())){$("lerr").textContent="Lupa kata sandi? Hubungi admin untuk mengatur ulang akun Anda.";return}sendPasswordResetEmail(auth,m).then(function(){$("lerr").textContent="Tautan reset dikirim ke email Anda."}).catch(function(e){$("lerr").textContent=authErr(e)})};
 $("logout").onclick=function(){signOut(auth)};
 function err(e){$("status").textContent="Gagal memuat data: "+(e&&e.code||e)}
 function startAdmin(){if(adminStarted)return;adminStarted=true;
