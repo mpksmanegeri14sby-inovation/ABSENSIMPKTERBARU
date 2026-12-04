@@ -116,10 +116,12 @@ textarea{width:100%;min-height:92px;padding:12px;border:1px solid var(--line);bo
  <input id="em" type="text" placeholder="Nama pengguna atau email" autocomplete="username" autocapitalize="none" spellcheck="false">
  <input id="pw" type="password" placeholder="Kata sandi" autocomplete="current-password">
  <input id="pw2" class="hide" type="password" placeholder="Ulangi kata sandi" autocomplete="new-password">
+ <input id="pw3" class="hide" type="password" placeholder="Ulangi kata sandi baru" autocomplete="new-password">
  <input id="rkode" class="hide" placeholder="Kode referal (opsional)" autocomplete="off" autocapitalize="none" spellcheck="false">
  <div id="lerr" class="late" style="min-height:22px;font-size:14px"></div>
  <button id="lbtn" class="btn">Masuk</button>
  <button id="lreset" class="link">Lupa kata sandi?</button>
+ <button id="lchange" class="link">Ganti kata sandi</button>
  <button id="ltoggle" class="link">Belum punya akun? Daftar di sini</button>
 </div>
 <div id="app" class="hide">
@@ -142,13 +144,13 @@ textarea{width:100%;min-height:92px;padding:12px;border:1px solid var(--line);bo
 <div id="modal" class="modal hide"><div class="sheet" id="sheet"></div></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,deleteUser,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,deleteUser,signOut,sendPasswordResetEmail,updatePassword} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {getFirestore,doc,getDoc,setDoc,deleteDoc,collection,query,where,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyC_QZGyImQdZQ0uCfd_r4pn1URfgTE2SLA",authDomain:"absensi-digital-mpk.firebaseapp.com",projectId:"absensi-digital-mpk",storageBucket:"absensi-digital-mpk.firebasestorage.app",messagingSenderId:"884515196579",appId:"1:884515196579:web:667561a528d071aecb7916"};
 const ADMINS=["vius3204@gmail.com"];
 const USER_DOMAIN="absensi.mpk14.id"; // nama pengguna diubah menjadi nama.pengguna@absensi.mpk14.id di Firebase Authentication
 const SHEET_URL="https://script.google.com/macros/s/AKfycbxhIEk_QOokMXvMdfhV1IEN19h_cHxhjEDJeUbVD_zlbCBnAWwKeFE3CsXWJ2VBepSXaw/exec"; // URL Web App Google Apps Script (lihat Code.gs). Kosongkan untuk menonaktifkan fitur Spreadsheet.
-const WA_URL="https://script.google.com/macros/s/AKfycbzufoqN6aRb4jY8CYmdhS7_dQvui0k6-2Pxx0QE-nyMyMQUaIyKBq869oPRYZ27pD7r/exec"; // URL Web App relay WhatsApp otomatis (lihat wa-relay.gs). Kosong = kirim manual lewat tombol WhatsApp.
+const WA_URL=""; // URL Web App relay WhatsApp otomatis (lihat wa-relay.gs). Kosong = kirim manual lewat tombol WhatsApp.
 const fapp=initializeApp(firebaseConfig),auth=getAuth(fapp),fdb=getFirestore(fapp);
 (function(){
 var JAB=[["Ketua MPK","KM"],["Wakil Ketua MPK","WK"],["Sekretaris 1 MPK","S1"],["Sekretaris 2 MPK","S2"],["Bendahara 1 MPK","B1"],["Bendahara 2 MPK","B2"],["Komisi A","A"],["Komisi B","B"],["Komisi C","C"],["Komisi D","D"],["Komisi E","E"]];
@@ -343,11 +345,18 @@ function fillMem(){fillMem0();if(!memList)return;
  ADMINS.concat(adminList.filter(function(e){return ADMINS.indexOf(e)<0})).forEach(function(email){var t=el("div","tk",null,memList),x=el("div","m",null,t);t.style.gridTemplateColumns="1fr auto";t.style.paddingLeft="16px";
   el("strong","",who(email),x);x.appendChild(document.createTextNode(ADMINS.indexOf(email)>=0?"Admin utama":"Admin lewat kode referal"));
   if(ADMINS.indexOf(email)<0){var r=el("button","btn g","Cabut",t);r.style.cssText="padding:8px 12px;margin:0;font-size:13px;color:var(--bad)";r.onclick=function(){if(confirm("Cabut akses admin "+who(email)+"?"))deleteDoc(doc(fdb,"admins",email)).catch(function(e){alert("Gagal: "+(e&&e.message||e))})}}})}
+function waCall(body){return auth.currentUser.getIdToken().then(function(t){return fetch(WA_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({idToken:t},body))})}).then(function(r){return r.json()})}
+function genPw(){var A="abcdefghjkmnpqrstuvwxyz23456789",a=new Uint32Array(8),o="";crypto.getRandomValues(a);for(var i=0;i<8;i++)o+=A[a[i]%A.length];return o}
+function resetPw(btn,m){if(!confirm("Buat kata sandi sementara baru untuk "+m.nama+"?\nKata sandi lama langsung tidak berlaku."))return;
+ var pw=genPw(),t0=btn.textContent;btn.disabled=true;btn.textContent="…";
+ waCall({action:"resetPassword",email:m.email,password:pw}).then(function(j){if(!j||!j.ok)return alert("Gagal: "+(j&&j.error||"tidak diketahui"));
+  alert("Kata sandi sementara "+m.nama+":\n\n"+pw+"\n\n"+(j.sent?"Sudah dikirim ke WhatsApp anggota.":"Belum terkirim lewat WhatsApp, sampaikan langsung ke anggota."))}).catch(function(){alert("Gagal menghubungi layanan relay.")}).finally(function(){btn.disabled=false;btn.textContent=t0})}
 function fillMem0(){if(!memList)return;memList.textContent="";
  if(!members.length){el("p","mu","Belum ada anggota.",memList);return}
  members.forEach(function(m){var t=el("div","tk",null,memList),d=el("div","d",null,t);el("b","",jabCode(m),d);el("span","","Jabatan",d);
   var x=el("div","m",null,t);el("strong","",m.nama,x);x.appendChild(document.createTextNode(jab(m)+" · Kelas "+m.kelas+" · "+who(m.email)+" · "+(m.phone?"WA "+m.phone:"WA belum diisi")));
   var b=el("div","",null,t),e=el("button","btn g","Ubah",b);e.style.cssText="padding:8px 12px;margin:0 0 6px;font-size:13px";e.onclick=function(){mf.em.value=who(m.email);mf.nm.value=m.nama;mf.kl.value=m.kelas;mf.km.value=jab(m)==="-"?"":jab(m);mf.ph.value=m.phone||"";mf.em.scrollIntoView({block:"center"})};
+  if(WA_URL&&isUserEmail(m.email)){var rs=el("button","btn g","Reset sandi",b);rs.style.cssText="padding:8px 12px;margin:0 0 6px;font-size:13px";rs.onclick=function(){resetPw(rs,m)}}
   var r=el("button","btn g","Hapus",b);r.style.cssText="padding:8px 12px;margin:0;font-size:13px;color:var(--bad)";r.onclick=function(){if(confirm("Hapus "+m.nama+" dari daftar?"))deleteDoc(doc(fdb,"members",m.email)).catch(function(e){alert("Gagal: "+(e&&e.message||e))})}})}
 function renderMembers(v){
  el("p","mu","Anggota bisa mendaftar sendiri di halaman login, atau Anda daftarkan lebih dulu di sini. Nomor WhatsApp wajib diisi anggota saat mendaftar atau saat pertama kali masuk.",v);
@@ -535,12 +544,21 @@ function conv(x){return {scheme:x.scheme,in:x.masuk||null,out:x.pulang||null,not
 function stop(){unsubs.forEach(function(f){f()});unsubs=[];mine={};atts=[];members=[];dutyUp={};dutyAll={};dutyDate="";profile=null;profAsked=false;adminList=[];adminStarted=false}
 function showLogin(){stop();$("msg").className="hide";$("app").className="hide";$("login").className="loginbox";$("loginlogo").src=document.querySelector("#app .logo").src}
 function authErr(e){var c=e&&e.code||"";return c.indexOf("invalid-credential")>=0||c.indexOf("wrong-password")>=0||c.indexOf("user-not-found")>=0?"Nama pengguna/email atau kata sandi salah.":c.indexOf("too-many")>=0?"Terlalu banyak percobaan. Coba lagi nanti.":c.indexOf("network")>=0?"Tidak ada koneksi internet.":c.indexOf("email-already")>=0?"Nama ini sudah terdaftar. Silakan masuk.":c.indexOf("weak-password")>=0?"Kata sandi terlalu lemah (minimal 6 karakter).":c.indexOf("invalid-email")>=0?"Format nama pengguna/email tidak valid.":"Gagal masuk: "+(c||e.message)}
-var regMode=false,registering=false,profAsked=false,baseAdmin=false,adminStarted=false,adminList=[],regEmail=false;
-function setMode(r){regMode=r;$("regf").className=r?"":"hide";$("em").className=(r&&!regEmail)?"hide":"";$("em").placeholder=r?"Email aktif":"Nama pengguna atau email";$("pw2").className=r?"":"hide";$("rkode").className=r?"":"hide";$("lbtn").textContent=r?"Daftar & masuk":"Masuk";$("lreset").className=r?"link hide":"link";$("ltoggle").textContent=r?"Sudah punya akun? Masuk":"Belum punya akun? Daftar di sini";$("pw").autocomplete=r?"new-password":"current-password";$("mhint").textContent=regEmail?"Pakai email: lupa kata sandi bisa direset sendiri lewat email.":"Tanpa email: masuk dengan nama pengguna. Lupa kata sandi? Hubungi admin.";$("uhint").style.display=regEmail?"none":"";$("lerr").textContent=""}
+var regMode=false,registering=false,profAsked=false,baseAdmin=false,adminStarted=false,adminList=[],regEmail=false,chgMode=false,changing=false;
+function setMode(r){regMode=r;$("regf").className=r?"":"hide";$("em").className=(r&&!regEmail)?"hide":"";$("em").placeholder=r?"Email aktif":"Nama pengguna atau email";$("pw2").className=r?"":"hide";$("rkode").className=r?"":"hide";$("lbtn").textContent=r?"Daftar & masuk":"Masuk";$("lreset").className=r?"link hide":"link";$("ltoggle").textContent=r?"Sudah punya akun? Masuk":"Belum punya akun? Daftar di sini";$("pw").autocomplete=r?"new-password":"current-password";$("mhint").textContent=regEmail?"Pakai email: lupa kata sandi bisa direset sendiri lewat email.":"Tanpa email: masuk dengan nama pengguna. Lupa kata sandi? Hubungi admin.";$("uhint").style.display=regEmail?"none":"";$("lerr").textContent="";
+ chgMode=false;$("pw").placeholder="Kata sandi";$("pw2").placeholder="Ulangi kata sandi";$("pw3").className="hide";$("lchange").className=r?"link hide":"link"}
+function setChg(){setMode(false);chgMode=true;$("lbtn").textContent="Ganti kata sandi";$("pw").placeholder="Kata sandi lama";$("pw2").className="";$("pw2").placeholder="Kata sandi baru";$("pw3").className="";$("lreset").className="link hide";$("lchange").className="link hide";$("ltoggle").textContent="Kembali ke halaman masuk"}
+$("lchange").onclick=setChg;
 Array.prototype.forEach.call(document.querySelectorAll("#rmode .chip"),function(c){c.onclick=function(){regEmail=c.dataset.m==="e";Array.prototype.forEach.call(document.querySelectorAll("#rmode .chip"),function(x){x.className="chip"+(x===c?" on":"")});setMode(true)}});
-$("ltoggle").onclick=function(){setMode(!regMode)};
+$("ltoggle").onclick=function(){if(chgMode)setMode(false);else setMode(!regMode)};
 $("rnm").oninput=function(){var u=slug(this.value);$("uhint").textContent=u?"Nama pengguna untuk masuk: "+u:""};
-$("lbtn").onclick=function(){var b=$("lbtn"),pw=$("pw").value;$("lerr").textContent="";
+$("lbtn").onclick=function(){var b=$("lbtn"),pw=$("pw").value;$("lerr").textContent="";$("lerr").style.color="";
+ if(chgMode){var em1=toEmail($("em").value),np=$("pw2").value;
+  var m1=!em1?"Isi nama pengguna atau email.":!pw?"Isi kata sandi lama.":np.length<6?"Kata sandi baru minimal 6 karakter.":np!==$("pw3").value?"Kata sandi baru tidak sama.":np===pw?"Kata sandi baru harus berbeda dari yang lama.":"";
+  if(m1){$("lerr").textContent=m1;return}
+  b.disabled=true;changing=true;
+  signInWithEmailAndPassword(auth,em1,pw).then(function(c){return updatePassword(c.user,np)}).then(function(){return signOut(auth)}).then(function(){changing=false;setMode(false);$("pw").value=$("pw2").value=$("pw3").value="";$("lerr").style.color="var(--ok)";$("lerr").textContent="✅ Kata sandi berhasil diganti. Silakan masuk dengan kata sandi baru."})
+  .catch(function(e){changing=false;var u=auth.currentUser;return (u?signOut(auth).catch(function(){}):Promise.resolve()).then(function(){$("lerr").textContent=authErr(e)})}).finally(function(){changing=false;b.disabled=false});return}
  if(!regMode){var em0=toEmail($("em").value);if(!em0){$("lerr").textContent="Isi nama pengguna atau email.";return}
   b.disabled=true;signInWithEmailAndPassword(auth,em0,pw).catch(function(e){$("lerr").textContent=authErr(e)}).finally(function(){b.disabled=false});return}
  var nm=$("rnm").value.trim(),kl=$("rkl").value.trim(),km=$("rkm").value,ph=normPhone($("rph").value),em=regEmail?toEmail($("em").value):toEmail(nm);
@@ -553,7 +571,7 @@ $("lbtn").onclick=function(){var b=$("lbtn"),pw=$("pw").value;$("lerr").textCont
  }).then(function(){var r=doc(fdb,"members",em);return getDoc(r).then(function(s){if(!s.exists())return setDoc(r,{nama:nm,kelas:kl,jabatan:km,phone:ph});if(!s.data().phone)return setDoc(r,{phone:ph},{merge:true})})}).then(function(){registering=false}).catch(function(e){registering=false;
   if(e&&e.code==="bad-kode"){$("lerr").textContent="Kode referal salah. Pendaftaran dibatalkan, silakan coba lagi.";return}
   if(auth.currentUser){alert("Akun dibuat, tetapi data anggota gagal disimpan. Lengkapi data pada layar berikut.");openProfile()}else $("lerr").textContent=authErr(e)}).finally(function(){b.disabled=false})};
-$("pw").onkeydown=function(e){if(e.key==="Enter")$("lbtn").click()};
+$("pw").onkeydown=$("pw3").onkeydown=function(e){if(e.key==="Enter")$("lbtn").click()};
 $("lreset").onclick=function(){var m=$("em").value.trim();if(m.indexOf("@")<0||isUserEmail(m.toLowerCase())){$("lerr").textContent="Lupa kata sandi? Hubungi admin untuk mengatur ulang akun Anda.";return}sendPasswordResetEmail(auth,m).then(function(){$("lerr").textContent="Tautan reset dikirim ke email Anda."}).catch(function(e){$("lerr").textContent=authErr(e)})};
 $("logout").onclick=function(){signOut(auth)};
 function err(e){$("status").textContent="Gagal memuat data: "+(e&&e.code||e)}
@@ -563,6 +581,7 @@ function startAdmin(){if(adminStarted)return;adminStarted=true;
  unsubs.push(onSnapshot(collection(fdb,"admins"),function(q){var a=[];q.forEach(function(d){a.push(d.id)});adminList=a.sort();if(tab===4)fillMem()},err));
  unsubs.push(onSnapshot(collection(fdb,"duty"),function(q){var m={};q.forEach(function(d){m[d.id]=d.data()});dutyAll=m;if(tab===5)render()},err))}
 onAuthStateChanged(auth,function(u){
+ if(changing)return;
  stop();if(!u){showLogin();return}
  uid=u.uid;myEmail=(u.email||"").toLowerCase();baseAdmin=ADMINS.indexOf(myEmail)>=0;isAdmin=baseAdmin;adminStarted=false;
  $("login").className="loginbox hide";$("msg").className="hide";$("app").className="";
